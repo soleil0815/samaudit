@@ -22,6 +22,26 @@
         "type": "fix",
         "de": "Laufender Scan zeigt keinen falschen Fehlerkasten mehr; Hinweis bei abgelaufenem Formular; Bericht auf dem Handy ohne seitliches Scrollen; englische Texte und Barrierefreiheit verbessert.",
         "en": "A running scan no longer shows a wrong error box; hint for an expired form; report without sideways scrolling on phones; English texts and accessibility improved."
+      },
+      {
+        "type": "feature",
+        "de": "Verbindung testen: Auf der Seite „Verbindung“ prüft SAMAUDIT je DC Namensauflösung, Ports, Zertifikat und Uhrzeit und sagt, was zu tun ist – ohne Kennwort, ohne etwas zu ändern. Daneben Diagnosepaket und Hilfe.",
+        "en": "Test connection: on the “Connection” page SAMAUDIT checks name resolution, ports, certificate and clock per DC and says what to do – without a password, without changing anything. Next to it the diagnostics package and the help."
+      },
+      {
+        "type": "security",
+        "de": "SYSVOL wird nur noch mit LDAP_NTLM=true per NTLM gelesen; sonst sind die SYSVOL-Prüfungen ohne Kerberos „nicht prüfbar“, und der Bericht nennt den Grund.",
+        "en": "SYSVOL is read via NTLM only with LDAP_NTLM=true; otherwise, without Kerberos, the SYSVOL checks are “not checkable” and the report names the reason."
+      },
+      {
+        "type": "feature",
+        "de": "Bedienung: Benutzername bleibt nach einem Fehlversuch, Links führen nach der Anmeldung zum Ziel, Protokoll und Fehler in Ihrer Sprache, einklappbares Menü auf dem Handy.",
+        "en": "Usability: the user name stays after a failed attempt, links lead to their page after signing in, activity log and errors in your language, folding menu on phones."
+      },
+      {
+        "type": "fix",
+        "de": "PRV-22 und TRS-06 zählen Konten nicht mehr doppelt; weniger unnötiges „nicht prüfbar“; Übersicht zählt inaktive Konten wie die Prüfungen.",
+        "en": "PRV-22 and TRS-06 no longer count accounts twice; fewer needless “not checkable”; the overview counts inactive accounts like the checks."
       }
     ]
   },

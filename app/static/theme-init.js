@@ -5,4 +5,5 @@
   try { pref = localStorage.getItem("samaudit-theme") || "system"; } catch (e) { /* storage blocked */ }
   var dark = pref === "dark" || (pref !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  document.documentElement.classList.add("js");      // the phone menu is folded only when app.js can open it
 })();

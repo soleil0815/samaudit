@@ -82,11 +82,6 @@ def enabled_computers(ctx: Ctx, include_dc=True):
     return [c for c in ctx.computers if c.get("enabled") and (include_dc or not (c.get("is_dc") or c.get("is_rodc")))]
 
 
-def unprivileged(ctx: Ctx) -> bool:
-    """Scan ran with normal user rights (default since v1.2)."""
-    return bool((ctx.m.get("meta") or {}).get("unprivileged"))
-
-
 def need_sysvol(ctx: Ctx) -> dict:
     sv = ctx.m.get("sysvol") or {}
     if sv.get("status") == "disabled":
@@ -406,7 +401,7 @@ def _primary_group(ctx: Ctx):
       columns=["account", "last_logon"])
 def _userpassword(ctx: Ctx):
     hits = [u for u in ctx.users if u.get("has_userpassword")]
-    if not hits and unprivileged(ctx):
+    if not hits:
         raise NotApplicable("na_restricted")  # unixUserPassword is confidential
     return Hit([acc(u) for u in hits]) if hits else None
 
@@ -437,7 +432,7 @@ def _laps(ctx: Ctx):
     if not missing:
         return None
     share = pct(len(missing), len(targets))
-    if len(missing) == len(targets) and unprivileged(ctx):
+    if len(missing) == len(targets):
         return Hit([acc(c, os=c.get("os")) for c in missing], points=5, severity="low", note="@n_laps_unreadable")
     return Hit([acc(c, os=c.get("os")) for c in missing], points=10 if share > 20 else 5,
                severity="medium" if share > 20 else "low", note=f"{share:.0f} %")
@@ -1103,7 +1098,7 @@ def _rev_policy(ctx: Ctx):
       fix={"de": "PSO anpassen oder entfernen.", "en": "Adjust or remove the PSO."},
       columns=["value", "detail"])
 def _pso(ctx: Ctx):
-    if not ctx.m.get("psos") and unprivileged(ctx):
+    if not ctx.m.get("psos"):
         raise NotApplicable("na_restricted")  # PSOs are only readable by admins
     items = []
     for p in ctx.m.get("psos", []):

@@ -72,6 +72,7 @@ Alle 118 Prüfungen mit Kennung, Bereich, Schweregrad und Beschreibung. Die Kenn
 
 ### Verbindung
 
+- **Fehlersuche – Verbindung testen:** prüft für jeden DC aus `DC_HOSTS` Namensauflösung, die Ports 636/389/88/445, das Zertifikat (passt es zum gemerkten? läuft es ab?) und die Uhrzeit (Kerberos verträgt höchstens 5 Minuten Abweichung). Zu jedem Problem steht dabei, was zu tun ist. Es wird kein Kennwort gesendet und nichts geändert. Daneben: Diagnosepaket und diese Hilfe.
 - **Domäne und DCs:** Domänenname, erkannter Typ (Windows AD / Samba AD), verwendete Domänencontroller, LDAPS-Modus.
 - **HTTPS-Zertifikat der Weboberfläche:** zeigt das aktive Zertifikat (Quelle, Aussteller, Ablaufdatum, Fingerabdruck) und Warnungen (abgelaufen, läuft bald ab, Servername fehlt im Zertifikat).
   - **Eigenes Zertifikat hochladen:** PFX-Datei (z. B. Export aus der Windows-Zertifizierungsstelle) mit Passwort **oder** Zertifikat + privaten Schlüssel auswählen → **Hochladen und aktivieren**. Es wird sofort aktiv, ohne Neustart; danach die Seite neu laden. Vorher wird geprüft, ob Zertifikat und Schlüssel zusammenpassen, ob es gültig ist und ob der Schlüssel stark genug ist (RSA mindestens 2048 Bit).
@@ -159,7 +160,7 @@ Alle Einstellungen stehen in der Datei `.env` (Vorlage mit Erklärungen: `.env.e
 | `DC_HOSTS` | `DOMAIN_FQDN` | feste DCs, mit `;` getrennt |
 | `PIN_NEW_DC` | `approve` | weiterer DC mit selbst ausgestelltem Zertifikat nur nach Freigabe (`auto` = sofort vertrauen) |
 | `LDAP_KERBEROS` | `true` | Windows-DC ohne Zertifikat: per Kerberos auf Port 389 anmelden (verschlüsselt); nie für einen DC, der schon ein Zertifikat hatte; auch für SYSVOL |
-| `LDAP_NTLM` | `false` | Notlösung ohne Kerberos: per NTLM auf Port 389 (verschlüsselt, DC nicht geprüft) |
+| `LDAP_NTLM` | `false` | Notlösung ohne Kerberos: per NTLM auf Port 389 (verschlüsselt, DC nicht geprüft); auch für SYSVOL – ohne sie und ohne Kerberos sind die SYSVOL-Prüfungen „nicht prüfbar“ |
 | `ALLOWED_GROUPS` | `SAMAUDIT-Users` und `SAMAUDIT-Benutzer` | Prüfer-Gruppe(n); ohne Einstellung gelten beide Namen |
 | `DENIED_GROUPS` | – | zusätzlich gesperrte Gruppen |
 | `PUBLIC_HOSTNAME` | – | Name, unter dem SAMAUDIT aufgerufen wird |
@@ -231,7 +232,7 @@ Zusätzlich wird das veröffentlichte Image täglich gescannt, und jede Woche wi
 | *Security update: versions not determinable* / *Build failed* | Meist kurzzeitig eine Quelle nicht erreichbar – Lauf neu starten. Bleibt er rot, prüfen lassen. |
 | *Tests in the image failed* | Eine neue Paketversion passt nicht – prüfen lassen. |
 | Unterbau bald / jetzt anheben | Wechsel auf die nächste Python- bzw. Debian-Version planen und bewusst durchführen (`tools/lock-policy.env`, `tools/update-locks.sh --major`, neue Programmversion). |
-| Täglicher Scan rot | Behebbare Schwachstelle im veröffentlichten Image, deren befristete Ausnahme abgelaufen ist – Sicherheitsupdate von Hand starten, sonst wie bei Trivy. |
+| Täglicher Scan rot | Behebbare HIGH/CRITICAL-Schwachstelle im veröffentlichten Image (der tägliche Scan kennt keine befristete Ausnahme) – Patchday abwarten oder Sicherheitsupdate von Hand starten, sonst wie bei Trivy. |
 
 ### Ausgehende Verbindungen
 
@@ -263,6 +264,7 @@ SAMAUDIT überträgt keine Daten an Dritte, lädt nichts aus dem Internet (die e
 |---|---|
 | Container startet nicht, Log: „START REFUSED: The database comes from SAMAUDIT …“ | Eine ältere Version läuft auf der Datenbank einer neueren – die genannte Sicherung zurückspielen (siehe oben) oder wieder die neuere Version verwenden. |
 | Hinweis „docker-compose.yml ist veraltet“ (Log: „Note: your docker-compose.yml is outdated …“) | Aktuelle Datei holen (`sh update.sh` oder `/app/dist/docker-compose.yml` aus dem Image), eigene Ergänzungen in die `docker-compose.override.yml`, `docker compose up -d`. |
+| Unklar, woran es liegt | Seite **Verbindung → Verbindung testen**: zeigt je DC Namensauflösung, Ports, Zertifikat und Uhrzeit mit Hinweis. |
 | Kein DC erreichbar | DNS im Container: `dns`/`extra_hosts` in der `docker-compose.override.yml` eintragen (siehe Installation), dann `docker compose up -d`. |
 | Viele Prüfungen „nicht prüfbar (SMB)“ | TCP 445 zu den DCs freigeben oder `SMB_CHECKS=false`. |
 | Logs ansehen | `docker compose logs -f` |

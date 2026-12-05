@@ -16,6 +16,13 @@ Program versions. Monthly security updates on patch day, the second Tuesday (sam
 - **Configuration check:** `LDAP_SSL=false` and `LDAP_STARTTLS=false` with Kerberos/NTLM switched on is no longer reported as a configuration error.
 - **Diagnostics package:** DC names from older scans and of waiting DCs are replaced by placeholders too.
 - Security headers COOP/CORP/COEP (ZAP scan).
+- **Test connection** (page Connection, section Troubleshooting): name resolution, ports 636/389/88/445, the DC certificate (judged like the sign-in, nothing is pinned) and the clock per DC, each with what to do. Next to it the diagnostics package and the help. Commands for the server in messages are folded away ("For the operator").
+- **SYSVOL without NTLM** unless `LDAP_NTLM=true`: without Kerberos the SYSVOL checks are "not checkable" and the report names the reason.
+- **Sign-in:** the user name stays after a failed attempt, a link opened without a session leads to its page after signing in, the Kerberos reason comes only with your own attempt. Unknown addresses and errors show a normal page.
+- **Readable everywhere:** activity log, scan errors and warnings in the reader's language (codes instead of German or technical texts); English commands in the report and PDF with English placeholders; phones get a folding menu; larger tap targets, better contrast; the coffee card addresses you formally in German.
+- **Correct results:** PRV-22 and TRS-06 no longer list an account twice (once via Domain Admins under Administrators); TRS-06 and the DC GPO checks no longer become "not checkable" because of unrelated sections; the overview counts inactive accounts like STL-01/02; PDF cover says "Scan of".
+- **Supply chain:** the daily check of the published image is strict (no grace period); on patch day the cooldown is lifted only for the kind of package with a finding; new files for an unchanged package version are reported; the Debian snapshot never goes back.
+- Cleanup: unused LDAP reads (schema version, sites), dead code for privileged scans, the demo sign-in no longer stores a domain type.
 
 ## 2.7.2 – security updates under News
 

@@ -100,6 +100,8 @@ Ohne `curl`: Die beiden Dateien hängen auch an jedem [Release](https://github.c
 | **Bewertung** | Vier Bereiche (Veraltete Objekte, Privilegierte Konten, Vertrauensstellungen, Anomalien), je 0–100 Punkte. Gesamtwert = höchster Bereichswert. |
 | **Bericht** | Befunde mit Erklärung, Maßnahme, PowerShell-Beispiel, betroffenen Objekten und Quellen. Vergleich mit dem vorherigen Scan (neu / behoben). |
 | **Export** | PDF mit Deckblatt, Zusammenfassung, Domänenüberblick, allen Befunden und Anhang. |
+| **Fehlersuche** | Seite **Verbindung → Verbindung testen**: Namensauflösung, Ports, DC-Zertifikat und Uhrzeit je DC, mit Hinweis, was zu tun ist (ohne Kennwort, ändert nichts). Daneben das anonyme Diagnosepaket. |
+| **Bedienung** | Deutsch und Englisch, hell und dunkel, auf dem Handy mit einklappbarem Menü. |
 | **Speicher** | SQLite (WAL-Modus) im Ordner `data` im SAMAUDIT-Ordner. |
 
 ## LDAPS: automatisches Vertrauen
@@ -145,7 +147,7 @@ Ein Windows-DC bietet LDAPS erst an, wenn er ein Zertifikat hat – mit einer Un
   ```
   Nach einem Neustart (oder wenigen Minuten) liefert der DC LDAPS mit diesem Zertifikat; SAMAUDIT merkt es sich beim ersten Kontakt.
 
-**SYSVOL (SMB)** liest SAMAUDIT, wenn möglich, mit **Kerberos** (mit dem Ticket der Prüfung, ohne das Kennwort erneut zu senden) und SMB-Signierung. Geht das nicht, per NTLM an genau die Adresse, deren Zertifikat LDAPS gerade geprüft hat – nicht über eine neue DNS-Abfrage. Hat Kerberos mit dem DC schon einmal geklappt, gibt es keinen Rückfall auf NTLM. Der Bericht nennt das Verfahren.
+**SYSVOL (SMB)** liest SAMAUDIT, wenn möglich, mit **Kerberos** (mit dem Ticket der Prüfung, ohne das Kennwort erneut zu senden) und SMB-Signierung. NTLM nur mit `LDAP_NTLM=true`, dann an genau die Adresse, deren Zertifikat LDAPS gerade geprüft hat – nicht über eine neue DNS-Abfrage –, und nie, nachdem Kerberos mit dem DC schon einmal geklappt hat. Ohne Kerberos und mit `LDAP_NTLM=false` (Standard) wird SYSVOL nicht gelesen: Die SYSVOL-Prüfungen melden dann „nicht prüfbar“, und der Bericht nennt den Grund (DC-Name, Port 88, Uhrzeit). Der Bericht nennt das Verfahren.
 
 ## Eigenes HTTPS-Zertifikat
 
@@ -356,7 +358,7 @@ Alle Werte werden in der `.env` gesetzt (Schreibweise `NAME=wert`, Vorlage mit E
 | `PIN_RESET_WEB` | `false` | gemerkte DC-Zertifikate in der Weboberfläche zurücksetzen erlauben (sonst nur `docker exec samaudit python -m app.pins reset`) |
 | `PIN_NEW_DC` | `approve` | weiterer DC mit selbst ausgestelltem Zertifikat: `approve` = erst nach Freigabe, `auto` = beim ersten Kontakt vertrauen |
 | `LDAP_KERBEROS` | `true` | ohne LDAPS/StartTLS per Kerberos auf Port 389 anmelden, verschlüsselt; auch für SYSVOL (braucht den DC-Namen in `DC_HOSTS`, Port 88, richtige Uhrzeit) |
-| `LDAP_NTLM` | `false` | Notlösung: per NTLM auf Port 389 anmelden, verschlüsselt, aber ohne Prüfung des DC |
+| `LDAP_NTLM` | `false` | Notlösung: per NTLM auf Port 389 anmelden, verschlüsselt, aber ohne Prüfung des DC; erlaubt NTLM auch für SYSVOL |
 | `LDAP_CA_FILE` | – | CA-Zertifikat (PEM) im Ordner `certs`, nur für `verify` |
 | `LDAP_TIMEOUT` | `10` | Sekunden |
 | `ALLOWED_GROUPS` | `SAMAUDIT-Users` und `SAMAUDIT-Benutzer` | Prüfer-Gruppe(n): Name, DN, SID oder `RID:x`. Ohne Einstellung gelten beide Namen; mit Einstellung genau die angegebenen Gruppen. |
@@ -401,9 +403,9 @@ Alle Werte werden in der `.env` gesetzt (Schreibweise `NAME=wert`, Vorlage mit E
 3. ohne Cache bauen, pip und apt entfernen, Tests im fertigen Image, Trivy-Scan.
 4. Nur wenn alles bestanden ist: Image bauen, genau dieses prüfen und als `<Version>-s<n>` und `latest` veröffentlichen, Eintrag in [CHANGELOG-SECURITY.md](CHANGELOG-SECURITY.md) mit den geänderten Paketen und ein kurzer Eintrag unter **Neuigkeiten** im Programm, Git-Tag und GitHub-Release. Der Zähler `n` beginnt bei jeder neuen Programmversion wieder bei 1 (`1.9.7-s1`, `1.9.7-s2`, … `1.9.8-s1`).
 
-**Trivy** wird als feste Version mit geprüfter SHA-256-Prüfsumme geladen (keine Trivy-GitHub-Action – deren Tags waren im März 2026 kompromittiert, CVE-2026-33634). Nur Funde **CRITICAL/HIGH mit verfügbarer Korrektur** stoppen eine Veröffentlichung; alles andere steht im Bericht (Zusammenfassung und Artefakt `trivy-report`). **Befristete Ausnahme:** Ist ein solcher Fund erst kurz bekannt – HIGH bis 14 Tage, CRITICAL bis 7 Tage nach seiner Veröffentlichung –, sperrt er noch nicht, denn die Korrektur kommt oft erst Tage später bei Debian oder in unserem festen Paketstand an. Er steht dann als Warnung mit Enddatum im Lauf; danach sperrt er wieder, und die tägliche Prüfung wird rot. Funde ohne Veröffentlichungsdatum und ein fehlgeschlagener Scan bekommen nie eine Ausnahme. Das Sicherheitsupdate versucht bei einem Fund zuerst die neuesten Pakete und nutzt die Ausnahme erst danach. Bewusst akzeptierte Funde stehen in `.trivyignore`, jeweils mit Begründung und Ablaufdatum (`CVE-… exp:JJJJ-MM-TT  # Grund`); nach dem Datum meldet Trivy sie wieder.
+**Trivy** wird als feste Version mit geprüfter SHA-256-Prüfsumme geladen (keine Trivy-GitHub-Action – deren Tags waren im März 2026 kompromittiert, CVE-2026-33634). Nur Funde **CRITICAL/HIGH mit verfügbarer Korrektur** stoppen eine Veröffentlichung; alles andere steht im Bericht (Zusammenfassung und Artefakt `trivy-report`). **Befristete Ausnahme:** Ist ein solcher Fund erst kurz bekannt – HIGH bis 14 Tage, CRITICAL bis 7 Tage nach seiner Veröffentlichung –, sperrt er noch nicht, denn die Korrektur kommt oft erst Tage später bei Debian oder in unserem festen Paketstand an. Er steht dann als Warnung mit Enddatum im Lauf; danach sperrt er wieder, und die tägliche Prüfung wird rot. Funde ohne Veröffentlichungsdatum und ein fehlgeschlagener Scan bekommen nie eine Ausnahme. Das Sicherheitsupdate versucht bei einem Fund zuerst die neuesten Pakete – die Wartefrist fällt dabei nur für die betroffene Paketart weg (Debian oder Python) – und nutzt die Ausnahme erst danach. Neue Dateien (Prüfsummen) zu einer unveränderten Paketversion stehen als Warnung im Lauf, und der Debian-Stand geht nie zurück. Bewusst akzeptierte Funde stehen in `.trivyignore`, jeweils mit Begründung und Ablaufdatum (`CVE-… exp:JJJJ-MM-TT  # Grund`); nach dem Datum meldet Trivy sie wieder.
 
-**Tägliche Prüfung** (`scan-published.yml`, 05:43 UTC): scannt das veröffentlichte `latest` erneut, weil Schwachstellen oft erst nach dem Bau bekannt werden, und prüft wie ein anonymer Nutzer, dass sich das Image (amd64 und arm64) holen und die Dateien der Kurzanleitung aus dem neuesten Release herunterladen lassen.
+**Tägliche Prüfung** (`scan-published.yml`, 05:43 UTC): scannt das veröffentlichte `latest` erneut – streng, ohne befristete Ausnahme, damit jeder behebbare HIGH/CRITICAL-Fund sofort auffällt –, weil Schwachstellen oft erst nach dem Bau bekannt werden, und prüft wie ein anonymer Nutzer, dass sich das Image (amd64 und arm64) holen und die Dateien der Kurzanleitung aus dem neuesten Release herunterladen lassen.
 
 **ZAP-Scan im Code-Audit** (`zap-scan.yml`): Einmal im Monat, eine Woche vor dem Patchday (Dienstag 01:43 UTC; von Hand jederzeit: *Actions → ZAP scan → Run workflow*), startet GitHub das Programm in einem Wegwerf-Container mit Testdaten und lässt [ZAP](https://www.zaproxy.org/) es ohne Anmeldung durchsuchen und angreifen (passiver und aktiver Scan, nie gegen echte Server). Der Code-Audit zwei Tage danach prüft jeden Fund am Code und behebt bestätigte Schwachstellen vor dem Patchday. Bei normalen Pull Requests läuft der Scan nicht.
 
@@ -418,8 +420,8 @@ Alle Werte werden in der `.env` gesetzt (Schreibweise `NAME=wert`, Vorlage mit E
 | Tests im Image fehlgeschlagen | Eine neue Paketversion verhält sich anders. Nichts veröffentlicht; Paket prüfen und ggf. in `requirements.in` begrenzen. |
 | *Lift the base soon* (Hinweis) | Wechsel auf die nächste Python- bzw. Debian-Version einplanen. |
 | *Lift the base* (rot) | Unterbau bewusst anheben: `tools/lock-policy.env` ändern, `tools/update-locks.sh --major`, testen und als neue Programmversion veröffentlichen. |
-| Warnung *Trivy: temporary exception* | Ein frisch bekannter Fund läuft unter der befristeten Ausnahme; das Datum steht dabei. Nichts zu tun – kommt die Korrektur rechtzeitig, holt das Sicherheitsupdate sie; sonst wird die tägliche Prüfung nach Ablauf rot. |
-| Tägliche Prüfung rot: *Trivy …* | Im veröffentlichten Image steckt eine behebbare Schwachstelle, deren befristete Ausnahme abgelaufen ist (oder die schon länger bekannt ist). Gibt es eine Korrektur, das Sicherheitsupdate von Hand starten; sonst wie bei Trivy oben. |
+| Warnung *Trivy: temporary exception* | Ein frisch bekannter Fund läuft unter der befristeten Ausnahme; das Datum steht dabei. Für die Veröffentlichung nichts zu tun – die tägliche Prüfung des veröffentlichten Images zeigt ihn schon rot, bis das Sicherheitsupdate die Korrektur bringt. |
+| Tägliche Prüfung rot: *Trivy …* | Im veröffentlichten Image steckt eine behebbare HIGH/CRITICAL-Schwachstelle (die tägliche Prüfung kennt keine befristete Ausnahme). Gibt es eine Korrektur, das Sicherheitsupdate von Hand starten; sonst wie bei Trivy oben. |
 | Tägliche Prüfung rot: *Image not publicly reachable* / *Release file missing* | Das Paket oder eine Release-Datei ist nicht mehr öffentlich. *Packages → samaudit → Package settings → Sichtbarkeit* und das neueste Release prüfen, dann *Daily checks* von Hand starten. |
 
 ## GitHub: Repository und Container-Image

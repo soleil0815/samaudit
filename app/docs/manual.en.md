@@ -72,6 +72,7 @@ All 118 checks with ID, area, severity and description. IDs start with `STL-` (s
 
 ### Connection
 
+- **Troubleshooting – Test connection:** checks every DC from `DC_HOSTS`: name resolution, ports 636/389/88/445, the certificate (does it match the pinned one? does it expire?) and the clock (Kerberos accepts at most 5 minutes difference). Every problem comes with what to do. No password is sent and nothing is changed. Next to it: the diagnostics package and this help.
 - **Domain and DCs:** domain name, detected type (Windows AD / Samba AD), domain controllers used, LDAPS mode.
 - **HTTPS certificate of the web interface:** shows the active certificate (source, issuer, expiry date, fingerprint) and warnings (expired, expiring soon, server name missing from the certificate).
   - **Upload your own certificate:** select a PFX file (e.g. exported from a Windows CA) with its password **or** certificate + private key → **Upload and activate**. It becomes active immediately, without a restart; reload the page afterwards. Before installing, SAMAUDIT checks that certificate and key match, that it is valid and that the key is strong enough (RSA at least 2048 bits).
@@ -159,7 +160,7 @@ All settings live in the `.env` file (annotated template: `.env.example`). After
 | `DC_HOSTS` | `DOMAIN_FQDN` | fixed DCs, separated by `;` |
 | `PIN_NEW_DC` | `approve` | further DC with a self-signed certificate only after approval (`auto` = trust at once) |
 | `LDAP_KERBEROS` | `true` | Windows DC without a certificate: sign in with Kerberos on port 389 (encrypted); never for a DC that already had a certificate; also for SYSVOL |
-| `LDAP_NTLM` | `false` | last resort without Kerberos: NTLM on port 389 (encrypted, DC not authenticated) |
+| `LDAP_NTLM` | `false` | last resort without Kerberos: NTLM on port 389 (encrypted, DC not authenticated); also for SYSVOL – without it and without Kerberos the SYSVOL checks are "not checkable" |
 | `ALLOWED_GROUPS` | `SAMAUDIT-Users` | auditor group(s); without the setting `SAMAUDIT-Benutzer` is accepted as well |
 | `DENIED_GROUPS` | – | additionally blocked groups |
 | `PUBLIC_HOSTNAME` | – | name used to open SAMAUDIT |
@@ -231,7 +232,7 @@ In addition, the published image is scanned daily, and every week it is checked 
 | *Security update: versions not determinable* / *Build failed* | Usually a source was briefly unreachable – rerun. If it stays red, have it checked. |
 | *Tests in the image failed* | A new package version does not fit – have it checked. |
 | Lift the base soon / now | Plan and deliberately carry out the move to the next Python or Debian release (`tools/lock-policy.env`, `tools/update-locks.sh --major`, new program version). |
-| Daily scan red | Fixable vulnerability in the published image whose temporary exception has ended – start the security update manually, otherwise as for Trivy. |
+| Daily scan red | Fixable HIGH/CRITICAL vulnerability in the published image (the daily scan has no temporary exception) – wait for the patch day or start the security update manually, otherwise as for Trivy. |
 
 ### Outbound connections
 
@@ -263,6 +264,7 @@ SAMAUDIT sends no data to third parties, loads nothing from the internet (the op
 |---|---|
 | Container does not start, log: "START REFUSED: The database comes from SAMAUDIT …" | An older version runs on the database of a newer one – restore the backup named there (see above) or use the newer version again. |
 | Note "docker-compose.yml is outdated" | Get the current file (`sh update.sh` or `/app/dist/docker-compose.yml` from the image), own additions into `docker-compose.override.yml`, `docker compose up -d`. |
+| Unclear what is wrong | Page **Connection → Test connection**: shows name resolution, ports, certificate and clock per DC, each with a hint.
 | No DC reachable | DNS inside the container: add `dns`/`extra_hosts` in `docker-compose.override.yml` (see Installation), then `docker compose up -d`. |
 | Many checks "not checkable (SMB)" | Allow TCP 445 to the DCs or set `SMB_CHECKS=false`. |
 | View logs | `docker compose logs -f` |

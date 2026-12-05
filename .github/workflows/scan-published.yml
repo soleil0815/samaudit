@@ -53,6 +53,8 @@ jobs:
           echo "Checked: $image ($(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image"))" >> "$GITHUB_STEP_SUMMARY"
       - id: trivy
         name: Vulnerability scan (Trivy)
+        env:
+          TRIVY_STRICT: "1"    # watching the published image: every fixable finding at once, no grace period
         run: .github/scripts/trivy.sh "${{ steps.pull.outputs.image }}"
       - name: Upload scan report
         if: always()

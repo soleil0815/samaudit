@@ -15,8 +15,8 @@
 # Temporary exception (automatic): a fixable finding that was published only recently does not block yet –
 # the fix often reaches Debian or our pinned package state only days later, and a program release should
 # not wait for it. HIGH: up to GRACE_HIGH_DAYS, CRITICAL: up to GRACE_CRITICAL_DAYS after the publication
-# date of the vulnerability. It is shown as a warning with the date it ends; afterwards it blocks again
-# (the daily check of the published image turns red then). A finding without a publication date never
+# date of the vulnerability. It is shown as a warning with the date it ends; afterwards it blocks again.
+# The daily check of the published image sets TRIVY_STRICT=1: it shows every fixable finding at once. A finding without a publication date never
 # gets the exception, a failed scan never. TRIVY_STRICT=1 switches the exception off (the security update
 # uses that to try the newest packages first).
 # Accepted exceptions: .trivyignore – one ID per line with a reason and an expiry date
@@ -71,19 +71,19 @@ rc=$?
 set -e
 # compact lists: package, installed → fixed version, CVE, severity (also as annotation, readable via API).
 # blocking-list.txt: findings that block; grace-list.txt: findings under the temporary exception.
-: > "$out/blocking-list.txt"; : > "$out/grace-list.txt"
+: > "$out/blocking-list.txt"; : > "$out/grace-list.txt"; : > "$out/blocking-kinds.txt"
 if [ "$rc" = 3 ]; then
   python3 - "$out/blocking.json" "$out/blocking-list.txt" "$out/grace-list.txt" \
-      "${TRIVY_STRICT:-}" "$GRACE_HIGH_DAYS" "$GRACE_CRITICAL_DAYS" "${TRIVY_TODAY:-}" <<'PY' || rc=1
+      "${TRIVY_STRICT:-}" "$GRACE_HIGH_DAYS" "$GRACE_CRITICAL_DAYS" "${TRIVY_TODAY:-}" "$out/blocking-kinds.txt" <<'PY' || rc=1
 import datetime as dt
 import json
 import sys
 
-src, block_path, grace_path, strict, high_days, critical_days, today = sys.argv[1:8]
+src, block_path, grace_path, strict, high_days, critical_days, today, kinds_path = sys.argv[1:9]
 data = json.load(open(src))           # unreadable report: the step fails -> treated as a failed scan
 grace = {"HIGH": int(high_days), "CRITICAL": int(critical_days)}
 today = dt.date.fromisoformat(today) if today else dt.datetime.now(dt.timezone.utc).date()
-block, temp = set(), set()
+block, temp, kinds = set(), set(), set()
 for res in data.get("Results") or []:
     for v in res.get("Vulnerabilities") or []:
         sev = v.get("Severity", "?")
@@ -102,10 +102,18 @@ for res in data.get("Results") or []:
             temp.add(f"{row}  (published {published}, exception until {until})")
         else:
             block.add(row)
+            # which kind of package: the security update lifts the cooldown only for that kind
+            if res.get("Class") == "os-pkgs":
+                kinds.add("debian")
+            elif res.get("Type") in ("python-pkg", "pip", "pipenv", "poetry"):
+                kinds.add("python")
+            else:
+                kinds.add("other")              # e.g. a Go binary or JAR: lift the cooldown for everything
 if not block and not temp:
     sys.exit(1)                       # trivy said "found" but nothing readable: do not pass
 open(block_path, "w").write("\n".join(sorted(block)) + ("\n" if block else ""))
 open(grace_path, "w").write("\n".join(sorted(temp)) + ("\n" if temp else ""))
+open(kinds_path, "w").write("\n".join(sorted(kinds)) + ("\n" if kinds else ""))
 PY
   # only findings under the temporary exception: not blocking
   [ "$rc" = 3 ] && [ ! -s "$out/blocking-list.txt" ] && [ -s "$out/grace-list.txt" ] && rc=4

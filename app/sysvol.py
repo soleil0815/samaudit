@@ -218,8 +218,14 @@ def _register(server: str, username: str, password: str, kerberos: dict | None, 
             from . import ldapseal
             if ldapseal.was_seen(ldapseal.SEEN_SMB, host):
                 # it worked before: someone blocking port 88 must not be able to force NTLM
-                raise RuntimeError(f"SMB Kerberos to {host} not possible (it worked before) – no fallback to NTLM") from None
+                log.warning("SYSVOL: Kerberos to %s not possible (it worked before) – no fallback to NTLM", host)
+                raise RuntimeError("@err_smb_kerberos_lost") from None
             log.info("SYSVOL: Kerberos to %s not possible (%s) – NTLM is used", host, result["kerberos_error"])
+    if not settings.ldap_ntlm:
+        # NTLM does not authenticate the DC (and gives an attacker in between something to crack): only when the
+        # operator switched it on (LDAP_NTLM=true). Otherwise SYSVOL is not read – the rules say "not checkable".
+        result.setdefault("kerberos_error", "no_ticket" if not kerberos else "other")
+        raise RuntimeError("@err_smb_no_ntlm")
     # NTLM: to the address LDAP has just verified, so NTLM goes to the checked DC, not to a new DNS answer
     result["auth"] = "ntlm"
     smbclient.register_session(server, username=username, password=password,

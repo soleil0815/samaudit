@@ -9,7 +9,7 @@ from .adutil import (
 )
 from .analysis import Ctx
 from .rules import (ATT, MS, Hit, NotApplicable, _lowpriv_enroll, acc, admin_item, check_gpos_readable,
-                    enabled_computers, need_sysvol, rule, unprivileged)
+                    enabled_computers, need_sysvol, rule)
 
 ADS_RIGHT_DS_CREATE_CHILD = 0x1
 
@@ -158,7 +158,7 @@ def _broad_in_admins(ctx: Ctx):
     low = ctx.low_priv_sids()
     items = []
     for pg in ctx.priv_groups:
-        for sid in ctx.nested_principals(pg["group"]):
+        for sid in ctx.nested_principals(pg["group"], stop_at_privileged=True):
             if sid in low:
                 items.append({"group": pg["group"].get("sam"), "principal": ctx.name(sid)})
     return Hit(items) if items else None
@@ -222,7 +222,7 @@ def _other_priv(ctx: Ctx):
       refs=[("MITRE ATT&CK T1556", f"{ATT}/T1556/")])
 def _shadow(ctx: Ctx):
     hits = [u for u in ctx.privileged_users if u.get("key_cred")]
-    if not hits and unprivileged(ctx) and not any(a.get("key_cred") for a in ctx.accounts):
+    if not hits and not any(a.get("key_cred") for a in ctx.accounts):
         raise NotApplicable("na_restricted")
     return Hit([admin_item(ctx, u) for u in hits]) if hits else None
 
@@ -328,7 +328,7 @@ def _rodc(ctx: Ctx):
             o = ctx.by_dn.get(udn.lower())
             if o and ctx.is_priv(o):
                 items.append({"account": r["sam"], "detail": "Revealed", "value": o.get("sam")})
-    if not items and unprivileged(ctx) and not any(r.get("revealed") for r in rodcs):
+    if not items and not any(r.get("revealed") for r in rodcs):
         raise NotApplicable("na_restricted")  # msDS-RevealedUsers is only readable by admins
     return Hit(items) if items else None
 
@@ -524,7 +524,7 @@ def _foreign_admins(ctx: Ctx):
     items = []
     own = {ctx.domain_sid, ctx.root_sid}
     for pg in ctx.priv_groups:
-        for sid in ctx.nested_principals(pg["group"]):
+        for sid in ctx.nested_principals(pg["group"], stop_at_privileged=True):
             dom = sid_domain(sid)
             if sid.startswith("S-1-5-21-") and dom not in own:
                 items.append({"group": pg["group"].get("sam"), "principal": sid})

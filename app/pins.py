@@ -21,6 +21,7 @@ import logging
 import sys
 
 from . import db
+from .i18n import code
 
 log = logging.getLogger("samaudit.pins")
 
@@ -68,7 +69,7 @@ def _remember_pending(host: str, anchor, fp: str, names: set[str]) -> None:
             data.pop(k, None)
     _set_pending(data)
     if new:
-        db.audit("act_cert_pending", detail=f"{host}: {subject} SHA256 {fp[:23]}…")
+        db.audit("act_cert_pending", detail=code("audit_cert_pinned", host, subject, fp[:23]))
         log.warning("LDAPS: new DC %s waits for approval (%s, SHA256 %s)", host, subject, fp)
 
 
@@ -87,7 +88,7 @@ def approve(host: str, user: str = "", fingerprint: str = "", ip: str | None = N
                 ",".join(p.get("names") or []))
     data.pop(host, None)
     _set_pending(data)
-    db.audit("act_cert_approved", user or None, ip, detail=f"{host}: {p['subject']} SHA256 {p['fingerprint'][:23]}…")
+    db.audit("act_cert_approved", user or None, ip, detail=code("audit_cert_pinned", host, p["subject"], p["fingerprint"][:23]))
     return True
 
 
@@ -238,19 +239,19 @@ def check(host: str, chain: list[bytes]) -> dict:
     fp = fingerprint(anchor)
     names = leaf_names(leaf)
     if not _server_cert_ok(leaf):
-        db.audit("act_cert_mismatch", detail=f"{host}: kein Serverzertifikat ({leaf.subject.rfc4514_string()})")
+        db.audit("act_cert_mismatch", detail=code("audit_no_server_cert", host, leaf.subject.rfc4514_string()))
         raise PinMismatch(host, "server certificate", "certificate without server authentication")
     base = host.split(" [", 1)[0]
     pin = db.get_pin(host)
 
     if pin is not None:
         if not _anchor_matches(pin, fp, path, anchor):
-            db.audit("act_cert_mismatch", detail=f"{host}: erwartet {pin['fingerprint'][:23]}…, erhalten {fp[:23]}…")
+            db.audit("act_cert_mismatch", detail=code("audit_cert_expected", host, pin["fingerprint"][:23], fp[:23]))
             raise PinMismatch(host, pin["fingerprint"], fp)
         known = _names_of(pin)
         if known and not (known & names):
-            db.audit("act_cert_mismatch", detail=f"{host}: Zertifikat für {', '.join(sorted(names))[:120]} "
-                                                 f"statt {', '.join(sorted(known))[:120]}")
+            db.audit("act_cert_mismatch", detail=code("audit_cert_names", host, ", ".join(sorted(names))[:120],
+                                                      ", ".join(sorted(known))[:120]))
             raise PinMismatch(host, ", ".join(sorted(known)), ", ".join(sorted(names)) or "?")
         if not known:                      # entries from versions before 1.9.2: add the names now
             db.set_pin_names(host, ",".join(sorted(names)))
@@ -282,7 +283,7 @@ def check(host: str, chain: list[bytes]) -> dict:
                 db.touch_pin(host)
                 _drop_pending(host)
                 # documented: a new DC address is noted in the activity log (also when the anchor is known)
-                db.audit("act_cert_pinned", detail=f"{host}: weitere Adresse, {', '.join(sorted(names))[:120]}")
+                db.audit("act_cert_pinned", detail=code("audit_further_address", host, ", ".join(sorted(names))[:120]))
                 log.warning("LDAPS: further address %s adopted for %s", host, ", ".join(sorted(names)))
                 return {"first_use": False, "fingerprint": p["fingerprint"]}
         if not any(p["is_ca"] for p in family):
@@ -294,9 +295,9 @@ def check(host: str, chain: list[bytes]) -> dict:
                 raise PinPending(host, fp)
             b = base.lower()
             if (dcs and (names & dcs)) or any(n == b or n.endswith("." + b) for n in names):
-                return _first_use(host, anchor, fp, names, note="weiterer DC")
-        db.audit("act_cert_mismatch", detail=f"{host}: neue Adresse mit unbekanntem Zertifikat "
-                                             f"({', '.join(sorted(names))[:120]}, SHA256 {fp[:23]}…)")
+                return _first_use(host, anchor, fp, names, further_dc=True)
+        db.audit("act_cert_mismatch", detail=code("audit_new_address_unknown", host, ", ".join(sorted(names))[:120],
+                                                  fp[:23]))
         raise PinMismatch(host, family[0]["fingerprint"], fp)
 
     return _first_use(host, anchor, fp, names)
@@ -310,12 +311,13 @@ def known_dc_names() -> set[str]:
         return set()
 
 
-def _first_use(host: str, anchor, fp: str, names: set[str], note: str = "") -> dict:
+def _first_use(host: str, anchor, fp: str, names: set[str], further_dc: bool = False) -> dict:
     from cryptography.hazmat.primitives.serialization import Encoding
     subject, not_after, is_ca = _describe(anchor)
     db.save_pin(host, fp, subject, not_after, is_ca, anchor.public_bytes(Encoding.DER), ",".join(sorted(names)))
     _drop_pending(host)                 # pinned now: an older waiting entry for it must not be approvable any more
-    db.audit("act_cert_pinned", detail=f"{host}: {subject} SHA256 {fp[:23]}…" + (f" ({note})" if note else ""))
+    db.audit("act_cert_pinned", detail=code("audit_cert_pinned_dc" if further_dc else "audit_cert_pinned", host, subject,
+                                            fp[:23]))
     log.warning("LDAPS: certificate of %s trusted automatically and pinned (%s, SHA256 %s)", host, subject, fp)
     return {"first_use": True, "fingerprint": fp, "subject": subject}
 

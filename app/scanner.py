@@ -14,6 +14,7 @@ from .adutil import classify_os, fmt_date
 from .analysis import Ctx
 from .config import settings
 from .rules import CATEGORIES, RULES, Hit, NotApplicable
+from .i18n import code
 
 log = logging.getLogger("samaudit.scan")
 _scan_lock = threading.Lock()
@@ -49,9 +50,14 @@ SECTION_RULES = {
 }
 
 
+# Rules that match a prefix above but do not use that section (T-ForeignAdmins only reads group memberships)
+SECTION_EXEMPT = {"trusts": ("T-ForeignAdmins",)}
+
+
 def _blocked(rule, failed: set[str]) -> bool:
     lid = getattr(rule, "legacy_id", rule.id)
-    return any(lid.startswith(p) for sec in failed for p in SECTION_RULES.get(sec, ()))
+    return any(lid.startswith(p) and lid not in SECTION_EXEMPT.get(sec, ())
+               for sec in failed for p in SECTION_RULES.get(sec, ()))
 
 
 def _remember_dc_names(model: dict) -> None:
@@ -133,10 +139,14 @@ def build_overview(model: dict) -> dict:
         "domain_level": LEVEL_NAMES.get(d.get("domain_level"), d.get("domain_level")),
         "forest_level": LEVEL_NAMES.get(d.get("forest_level"), d.get("forest_level")),
         "created": fmt_date(d.get("created")), "is_root": d.get("is_root"),
+        # "inactive" counts exactly what STL-01 / STL-02 count (without the built-in Administrator, DCs and
+        # AZUREADSSOACC$), so overview, diagnostics and the checks never disagree
         "users": {"total": len(users), "enabled": len(en_users),
-                  "inactive": sum(1 for u in en_users if ctx.inactive(u, settings.inactive_days))},
+                  "inactive": sum(1 for u in en_users if u.get("rid") != 500 and ctx.inactive(u, settings.inactive_days))},
         "computers": {"total": len(ctx.computers), "enabled": len(en_comp),
-                      "inactive": len(en_comp) - len(active_comp)},
+                      "inactive": sum(1 for c in en_comp if not (c.get("is_dc") or c.get("is_rodc"))
+                                      and (c.get("sam") or "").upper() != "AZUREADSSOACC$"
+                                      and ctx.inactive(c, settings.inactive_days))},
         "groups": len(ctx.groups),
         "admins": len([a for a in ctx.admins if a.get("enabled")]),
         "laps": {"covered": laps, "total": len(windows_targets)},
@@ -210,12 +220,13 @@ def _run(scan_id: int, bind_name: str, password: str) -> None:
         overview = build_overview(model)
         db.finish_scan(scan_id, scores, overview, results, round(time.time() - t0, 1),
                        overview.get("fqdn") or settings.domain_fqdn)
-        db.audit("act_scan_done", detail=f"#{scan_id} score={scores['global']}")
+        db.audit("act_scan_done", detail=code("audit_scan_done", f"#{scan_id}", scores["global"]))
     except Exception as e:  # noqa: BLE001
         log.exception("Scan %s failed", scan_id)
-        msg = getattr(e, "code", None) or str(e) or e.__class__.__name__
+        # stored as a code the interface can explain; the technical details are in the server log (above)
+        msg = getattr(e, "code", None) or "technical"
         db.fail_scan(scan_id, msg)
-        db.audit("act_scan_error", detail=f"#{scan_id}: {msg}")
+        db.audit("act_scan_error", detail=code("audit_scan_error", f"#{scan_id}", msg))
     finally:
         _scan_lock.release()
 

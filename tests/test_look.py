@@ -44,7 +44,7 @@ class Look(unittest.TestCase):
         self.assertIn("td.wrap { overflow-wrap: anywhere;", CSS)
         audit = (ROOT / "app/templates/audit.html").read_text(encoding="utf-8")
         self.assertIn('<td class="wrap">{{ e.user', audit)
-        self.assertIn('<td class="small wrap">{{ e.detail', audit)
+        self.assertIn('<td class="small wrap">{{ audit_text(e.detail', audit)
         self.assertIn("overflow-wrap: anywhere", CSS[CSS.index("td.mono, .mono"):CSS.index("td.mono, .mono") + 160])
 
 
