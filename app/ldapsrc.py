@@ -309,7 +309,7 @@ def open_connection(bind_name: str, password: str, keep_ticket: bool = False):
                 if last_err is not None and (e.reason in ("ip", "upn", "missing", "realm") or
                                              (e.reason == "kdc_unreachable" and last_err.code == "dc_unreachable")):
                     if not getattr(last_err, "reason", ""):
-                        last_err.reason = e.reason  # type: ignore[attr-defined] – the sign-in page names it
+                        last_err.reason = e.reason  # type: ignore[attr-defined]  # shown on the sign-in page
                     continue
                 last_err = AuthError("kerberos_failed" if not ntlm_ok else "bind_failed", f"{pin_key}: {e}")
                 last_err.reason = e.reason  # type: ignore[attr-defined]
