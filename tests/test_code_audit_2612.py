@@ -538,6 +538,13 @@ class ConnectionTest(Base):
         self.assertEqual((item["state"], item["hint"]), ("fail", "ct_hint_cert_changed"))
         self.assertEqual(len(db.list_pins()), 1, "the test never pins or replaces")
 
+    def test_tls_at_least_1_2(self):
+        import ssl
+
+        from app import conntest
+        for v in (False, True):
+            self.assertEqual(conntest._context(v).minimum_version, ssl.TLSVersion.TLSv1_2)
+
     def test_server_commands_are_folded_away(self):
         from app.i18n import ops, t
         html = str(ops(t("err_cert_changed", "en"), "en"))

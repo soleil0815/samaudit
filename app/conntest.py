@@ -45,6 +45,14 @@ def _port(addr: str, port: int) -> str:
         return "error"
 
 
+def _context(verify: bool) -> ssl.SSLContext:
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2      # never TLS 1.0/1.1, like the sign-in
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_REQUIRED if verify else ssl.CERT_NONE
+    return ctx
+
+
 def _handshake(host: str, addr: str, ctx: ssl.SSLContext) -> list[bytes]:
     from . import pins
     with socket.create_connection((addr, 636), timeout=TIMEOUT) as raw, ctx.wrap_socket(raw, server_hostname=host) as s:
@@ -54,9 +62,7 @@ def _handshake(host: str, addr: str, ctx: ssl.SSLContext) -> list[bytes]:
 def _certificate(host: str, addr: str, pin_key: str) -> dict:
     """TLS on 636, judged like the sign-in judges it (LDAP_CERT_MODE) – but read only: no pin is written."""
     from . import db, pins
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE                   # first only looking – judged below
+    ctx = _context(verify=False)                      # first only looking – judged below
     try:
         chain = _handshake(host, addr, ctx)
     except (OSError, ssl.SSLError):
@@ -73,9 +79,7 @@ def _certificate(host: str, addr: str, pin_key: str) -> dict:
     if mode == "trust":
         return _item("ct_cert", "info", f"{days}", "ct_hint_cert_trust")
     if mode == "verify":
-        vctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        vctx.check_hostname = False
-        vctx.verify_mode = ssl.CERT_REQUIRED
+        vctx = _context(verify=True)
         try:
             import os
             if settings.ldap_ca_file and os.path.isfile(settings.ldap_ca_file):
