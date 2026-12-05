@@ -3,6 +3,18 @@
 {% block content %}
 <div class="page-head"><div><h1>{{ t('nav_settings', lang) }}</h1><p>{{ t('conn_intro', lang) }}</p></div></div>
 
+
+<section class="panel panel-pad">
+  <dl class="facts wide">
+    <div><dt>{{ t('domain', lang) }}</dt><dd>{{ settings.domain_fqdn or ('firma.local' if settings.demo_mode else '–') }}</dd></div>
+    <div><dt>{{ t('type', lang) }}</dt><dd>{% set dt = domain_type() %}{{ 'Samba AD' if dt == 'samba' else ('Windows AD' if dt == 'windows' else '–') }}{% if settings.domain_type == 'auto' %} <small class="muted u-font-body-small">({{ t('auto_detected', lang) }})</small>{% endif %}</dd></div>
+    <div><dt>{{ t('dc', lang) }}</dt><dd class="u-fs15">{% for h in settings.dc_hosts %}{{ h }}<br>{% else %}{{ 'dc01.firma.local' if settings.demo_mode else '–' }}{% endfor %}</dd></div>
+    <div><dt>LDAP</dt><dd class="u-fs15">{{ 'LDAPS' if settings.ldap_ssl else ('StartTLS' if settings.ldap_starttls else 'LDAP') }} :{{ settings.ldap_port }}</dd></div>
+    <div><dt>{{ t('cert_mode', lang) }}</dt><dd class="u-fs15">{{ t('mode_' ~ settings.ldap_cert_mode, lang) }}</dd></div>
+    <div><dt>{{ t('tz', lang) }}</dt><dd class="u-fs15">{{ settings.tz }}</dd></div>
+  </dl>
+</section>
+
 <section class="section" id="test">
   <h2>{{ t('ct_title', lang) }}</h2>
   <div class="panel panel-pad">
@@ -21,28 +33,16 @@
     {% for r in test %}
     <h3 class="u-mt18">{{ r.host }}</h3>
     <div class="table-wrap"><table class="ct-table">
-      <thead><tr><th>{{ t('ct_check', lang) }}</th><th>{{ t('ct_state', lang) }}</th><th>{{ t('ct_value', lang) }}</th><th>{{ t('ct_what_to_do', lang) }}</th></tr></thead>
+      <thead><tr><th>{{ t('ct_check', lang) }}</th><th>{{ t('ct_state', lang) }}</th></tr></thead>
       <tbody>{% for i in r['items'] %}
-        <tr><td>{{ t(i.key, lang) }}</td>
-          <td><span class="ct ct-{{ i.state }}">{{ t('ct_state_' ~ i.state, lang) }}</span></td>
-          <td class="mono wrap">{{ t('ct_port_' ~ i.value, lang) if i.key.startswith('ct_port_') else i.value }}</td>
-          <td class="small wrap">{{ t(i.hint, lang) if i.hint else '' }}</td></tr>
+        <tr><td>{{ t(i.key, lang) }}{% if i.hint %}<div class="small muted ct-hint"><b>{{ t('ct_what_to_do', lang) }}</b> {{ t(i.hint, lang) }}</div>{% endif %}</td>
+          <td class="ct-res"><span class="ct ct-{{ i.state }}">{{ t('ct_state_' ~ i.state, lang) }}</span>
+            {%- if i.value %} <span class="ct-val">{{ t('ct_port_' ~ i.value, lang) if i.key.startswith('ct_port_') else i.value }}</span>{% endif %}</td></tr>
       {% endfor %}</tbody>
     </table></div>
     {% endfor %}
     {% endif %}
   </div>
-</section>
-
-<section class="panel panel-pad">
-  <dl class="facts wide">
-    <div><dt>{{ t('domain', lang) }}</dt><dd>{{ settings.domain_fqdn or '–' }}</dd></div>
-    <div><dt>{{ t('type', lang) }}</dt><dd>{% set dt = domain_type() %}{{ 'Samba AD' if dt == 'samba' else ('Windows AD' if dt == 'windows' else '–') }}{% if settings.domain_type == 'auto' %} <small class="muted u-font-body-small">({{ t('auto_detected', lang) }})</small>{% endif %}</dd></div>
-    <div><dt>{{ t('dc', lang) }}</dt><dd class="u-fs15">{% for h in settings.dc_hosts %}{{ h }}<br>{% else %}–{% endfor %}</dd></div>
-    <div><dt>LDAP</dt><dd class="u-fs15">{{ 'LDAPS' if settings.ldap_ssl else ('StartTLS' if settings.ldap_starttls else 'LDAP') }} :{{ settings.ldap_port }}</dd></div>
-    <div><dt>{{ t('cert_mode', lang) }}</dt><dd class="u-fs15">{{ t('mode_' ~ settings.ldap_cert_mode, lang) }}</dd></div>
-    <div><dt>{{ t('tz', lang) }}</dt><dd class="u-fs15">{{ settings.tz }}</dd></div>
-  </dl>
 </section>
 
 <section class="section" id="webcert">

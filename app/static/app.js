@@ -20,6 +20,23 @@
   document.addEventListener("DOMContentLoaded", function () { applyTheme(getPref()); });
   applyTheme(getPref());
   if (media && media.addEventListener) media.addEventListener("change", function () { applyTheme(getPref()); });
+  // Phone menu: navigation, switches and footer behind one button (below 860 px wide)
+  document.addEventListener("click", function (ev) {
+    var m = ev.target.closest("[data-menu]");
+    if (!m) return;
+    var rail = m.closest(".rail");
+    var open = !rail.classList.contains("open");
+    rail.classList.toggle("open", open);
+    m.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape") return;
+    var rail = document.querySelector(".rail.open");
+    if (!rail) return;
+    rail.classList.remove("open");
+    var m = rail.querySelector("[data-menu]");
+    if (m) { m.setAttribute("aria-expanded", "false"); m.focus(); }
+  });
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-theme-set]");
     if (!b) return;

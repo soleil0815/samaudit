@@ -24,6 +24,7 @@
   {%- elif name == 'user' -%}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z"/></svg>
   {%- elif name == 'logout' -%}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M4 12h11"/><path d="m11 8 4 4-4 4"/></svg>
   {%- elif name == 'help' -%}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8"/><path d="M12 17.2h.01"/></svg>
+  {%- elif name == 'menu' -%}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
   {%- elif name == 'lock' -%}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h.5A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10zm2 0h6V8a3 3 0 0 0-6 0z"/></svg>
   {%- endif -%}
 {%- endmacro %}
@@ -34,6 +35,9 @@
 <div class="shell">
   <aside class="rail">
     <a class="brand" href="/">{{ logo() }}<span class="brand-text"><span><span class="wordmark">{{ APP_NAME }}</span><span class="ver">v{{ IMAGE_VERSION }}</span></span><small>{{ settings.domain_fqdn or 'firma.local' }}</small></span></a>
+    {# phones: navigation, switches and footer behind this button (app.js); without JavaScript everything stays open #}
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="rail-menu" data-menu>{{ icon('menu') }}<span>{{ 'Menü' if lang == 'de' else 'Menu' }}</span>{% if news_unseen %}<span class="news-dot" title="{{ t('news_unread', lang) }}"></span>{% endif %}</button>
+    <div class="rail-menu" id="rail-menu">
     <nav class="nav" aria-label="Navigation">
       <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>{{ icon('home') }}{{ t('nav_dashboard', lang) }}</a>
       <a href="/scans" {% if path.startswith('/scans') or path.startswith('/report') %}aria-current="page"{% endif %}>{{ icon('reports') }}{{ t('nav_scans', lang) }}</a>
@@ -52,6 +56,7 @@
         <span class="seg" role="group" aria-label="{{ t('theme', lang) }}"><button type="button" data-theme-set="system" aria-pressed="false">{{ 'System' }}</button><button type="button" data-theme-set="light" aria-pressed="false">{{ 'Hell' if lang == 'de' else 'Light' }}</button><button type="button" data-theme-set="dark" aria-pressed="false">{{ 'Dunkel' if lang == 'de' else 'Dark' }}</button></span>
       </div>
       <span class="tzinfo"><a href="/news" class="news-link{{ ' has-new' if news_unseen }}{{ ' has-sec' if news_unseen|selectattr('security')|list }}" {% if path == '/news' %}aria-current="page"{% endif %}>{{ t('nav_news', lang) }}{% if news_unseen %}<span class="news-dot" title="{{ t('news_unread', lang) }}"></span>{% endif %}</a> · <a class="u-ci" href="/privacy">{{ t('nav_privacy', lang) }}</a> · {{ t('tz', lang) }}: {{ settings.tz }}<br><a class="u-ci" href="https://helfi.space" target="_blank" rel="noopener noreferrer">helfi.space</a></span>
+    </div>
     </div>
   </aside>
   <main>
