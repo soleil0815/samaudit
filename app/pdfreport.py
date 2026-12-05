@@ -23,7 +23,7 @@ from reportlab.platypus import (
 
 from .adutil import LOCAL_TZ
 from .version import APP_NAME, IMAGE_VERSION as VERSION
-from .i18n import level_key, t, tv
+from .i18n import code_text, level_key, t, tv
 from .rules import CATEGORIES, SEVERITIES
 
 FONT_DIR = os.path.join(os.path.dirname(__file__), "pdf_fonts")
@@ -477,7 +477,7 @@ def finding_block(f: dict, lang: str, st: dict, content_w: float, tbl) -> list:
              Paragraph(X(t("how_fix", lang)), st["label"]), Paragraph(X(r.fix[lang]), st["body"])]
     out: list = [CondPageBreak(60 * mm), KeepTogether(block)]
     if r.code:
-        code_tbl = Table([[Preformatted(r.code, st["code"])]], colWidths=[content_w])
+        code_tbl = Table([[Preformatted(code_text(r.code, lang), st["code"])]], colWidths=[content_w])
         code_tbl.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), SURF2), ("BOX", (0, 0), (-1, -1), 0.5, LINE2),
                                       ("LEFTPADDING", (0, 0), (-1, -1), 7), ("TOPPADDING", (0, 0), (-1, -1), 5),
                                       ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))

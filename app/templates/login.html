@@ -17,7 +17,7 @@
     </div>
   </section>
   <section>
-    <form class="panel login-card" method="post" action="/login" autocomplete="off">
+    <form class="panel login-card" method="post" action="/login">
       <h2>{{ t('login_title', lang) }}</h2>
       {% set dt_ = domain_type() %}
       <div class="login-target{{ ' missing' if not fqdn_ }}">
@@ -33,19 +33,20 @@
       {% if config_problems %}<div class="alert">{{ t('config_error', lang) }}: {{ 'Details im Container-Protokoll (docker logs samaudit)' if lang == 'de' else 'details in the container log (docker logs samaudit)' }}</div>{% endif %}
       {% if error %}<div class="alert" role="alert">{{ t(error, lang) }}{% if kerberos_reason %}<br><b>{{ t('kerberos_reason_title', lang) }}:</b> {{ t('kerberos_reason_' ~ kerberos_reason, lang) }}{% endif %}</div>{% endif %}
       <input type="hidden" name="csrf_token" value="{{ token }}">
+      {% if next and next != '/' %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <div class="field">
         <label for="username">{{ t('username', lang) }}</label>
-        <div class="ctrl">{{ icon('user') }}<input id="username" name="username" required autofocus autocapitalize="off" spellcheck="false" placeholder="{{ t('username_ph', lang) }}" maxlength="256"></div>
+        <div class="ctrl">{{ icon('user') }}<input id="username" name="username" required {{ '' if last_user else 'autofocus' }} autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="{{ t('username_ph', lang) }}" maxlength="256" value="{{ last_user }}"></div>
       </div>
       <div class="field">
         <label for="password">{{ t('password', lang) }}</label>
-        <div class="ctrl">{{ icon('lock') }}<input id="password" name="password" type="password" required autocomplete="current-password" maxlength="512"></div>
+        <div class="ctrl">{{ icon('lock') }}<input id="password" name="password" type="password" required {{ 'autofocus' if last_user else '' }} autocomplete="current-password" maxlength="512"></div>
       </div>
       <button class="btn btn-primary" type="submit" data-busy="{{ t('login_btn', lang) }} …">{{ t('login_btn', lang) }}</button>
       <div class="login-foot">
         <span>{{ t('login_footer', lang) }}</span>
         <span>{{ 'Open Source unter' if lang == 'de' else 'Open source under' }} AGPL-3.0-or-later (<a class="u-link-inherit" href="{{ SOURCE_URL }}" target="_blank" rel="noopener noreferrer">{{ 'Quellcode' if lang == 'de' else 'source code' }}</a>) · <a class="u-link-inherit" href="/help">{{ t('nav_help', lang) }}</a> · <a class="u-link-inherit" href="/privacy">{{ t('nav_privacy', lang) }}</a> · <a class="u-link-inherit" href="https://helfi.space" target="_blank" rel="noopener noreferrer">helfi.space</a></span>
-        <span class="langs" role="group" aria-label="{{ 'Sprache' if lang == 'de' else 'Language' }}"><a href="/lang/de?next=/login" class="{{ 'on' if lang == 'de' }}" hreflang="de">DE</a><a href="/lang/en?next=/login" class="{{ 'on' if lang == 'en' }}" hreflang="en">EN</a></span>
+        <span class="langs" role="group" aria-label="{{ 'Sprache' if lang == 'de' else 'Language' }}">{% set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}<a href="/lang/de?next={{ here|urlencode }}" class="{{ 'on' if lang == 'de' }}" hreflang="de">DE</a><a href="/lang/en?next={{ here|urlencode }}" class="{{ 'on' if lang == 'en' }}" hreflang="en">EN</a></span>
       </div>
     </form>
   </section>

@@ -10,14 +10,14 @@ import os
 import re
 from contextlib import asynccontextmanager
 from datetime import datetime
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, RedirectResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
@@ -26,7 +26,7 @@ from . import auth, datastate, db, scanner
 from .charts import hbars, level_class, login_dial, seal, trend
 from .config import settings
 from .adutil import LOCAL_TZ
-from .i18n import T, level_key, t, tv
+from .i18n import T, audit_text, code, code_text, level_key, t, tv
 from .rules import CATEGORIES, RULE_ALIASES, RULES, SEVERITIES, canonical_id
 from .version import APP_NAME, DONATE_URL, IMAGE_VERSION, SOURCE_URL, VERSION
 
@@ -34,12 +34,13 @@ log = logging.getLogger("samaudit")
 BASE = os.path.dirname(__file__)
 SID_COOKIE = "samaudit_sid"
 LOGIN_COOKIE = "samaudit_lt"
+LAST_USER_COOKIE = "samaudit_lu"   # user name after a failed sign-in (5 minutes, sign-in page only)
 LANG_COOKIE = "samaudit_lang"
 RULE_BY_ID = {r.id: r for r in RULES}
 RULE_BY_ID.update({old: RULE_BY_ID[new] for old, new in RULE_ALIASES.items()})
 
 templates = Jinja2Templates(directory=os.path.join(BASE, "templates"))
-templates.env.globals.update(t=t, tv=tv, settings=settings, CATEGORIES=CATEGORIES, SEVERITIES=SEVERITIES,
+templates.env.globals.update(t=t, tv=tv, audit_text=audit_text, code_text=code_text, settings=settings, CATEGORIES=CATEGORIES, SEVERITIES=SEVERITIES,
                              level_class=level_class, level_key=level_key, seal=seal,
                              login_dial=login_dial, APP_NAME=APP_NAME, VERSION=VERSION,
                              IMAGE_VERSION=IMAGE_VERSION, SOURCE_URL=SOURCE_URL, DONATE_URL=DONATE_URL,
@@ -134,7 +135,11 @@ def render(request: Request, name: str, ctx: dict, status: int = 200) -> Respons
 
 
 def to_login(request: Request, reason: str | None = None) -> Response:
-    url = "/login" + (f"?e={reason}" if reason else "")
+    q = {"e": reason} if reason else {}
+    if request.method == "GET" and request.url.path not in ("/", "/login"):
+        # back to the page the auditor wanted (e.g. a shared link to a report) after signing in
+        q["next"] = safe_next(request.url.path + (f"?{request.url.query}" if request.url.query else ""))
+    url = "/login" + ("?" + urlencode(q) if q else "")
     if request.headers.get("accept", "").startswith("application/json"):
         return JSONResponse({"error": "auth"}, status_code=401)
     return RedirectResponse(url, status_code=303)
@@ -229,11 +234,30 @@ async def login_page(request: Request):
         return RedirectResponse("/", status_code=303)
     token = auth.new_login_token()
     err = request.query_params.get("e")
-    reason = (db.get_kv("kerberos_reason") or "") if err == "kerberos_failed" else ""
+    # the reason comes with this visitor's own failed sign-in (?r=), not from the database: nothing about the
+    # infrastructure is shown to someone who did not just try to sign in; only fixed texts are shown
+    reason = (request.query_params.get("r") or "") if err in ("kerberos_failed", "tls_failed") else ""
     resp = render(request, "login.html", {"token": token, "error": f"err_{err}" if err and f"err_{err}" in T else None,
                                           "kerberos_reason": reason if f"kerberos_reason_{reason}" in T else "",
-                                          "config_problems": settings.validate()})
+                                          "config_problems": settings.validate(),
+                                          "last_user": (request.cookies.get(LAST_USER_COOKIE) or "")[:80] if err else "",
+                                          "next": safe_next(request.query_params.get("next"))})
     resp.set_cookie(LOGIN_COOKIE, token, httponly=True, secure=settings.cookie_secure, samesite="strict", max_age=900)
+    return resp
+
+
+def _login_again(err: str, username: str, nxt: str, reason: str = "") -> Response:
+    """Back to the sign-in page with the message – the user name stays in the field (short-lived cookie for the
+    sign-in page only, never the password) and the wanted page is kept."""
+    q = {"e": err}
+    if reason:
+        q["r"] = reason
+    if nxt != "/":
+        q["next"] = nxt
+    resp = RedirectResponse("/login?" + urlencode(q), status_code=303)
+    if username:
+        resp.set_cookie(LAST_USER_COOKIE, username[:80], httponly=True, secure=settings.cookie_secure,
+                        samesite="strict", max_age=300, path="/login")
     return resp
 
 
@@ -242,23 +266,24 @@ async def login_submit(request: Request):
     ip = client_ip(request)
     username = (form.get("username") or "").strip()
     password = form.get("password") or ""
-    if not auth.check_token(request.cookies.get(LOGIN_COOKIE), form.get("csrf_token") or form.get("token")):  # "token": forms opened before 2.1.9
-        return RedirectResponse("/login?e=csrf", status_code=303)
+    nxt = safe_next(form.get("next"))
+    if not auth.check_token(request.cookies.get(LOGIN_COOKIE), form.get("csrf_token")):
+        return _login_again("csrf", username, nxt)
     mark = auth.reserve_attempt(username, ip)   # counts immediately – also for parallel requests
     if mark is None:
         if auth.should_log_locked(username, ip):
             db.audit("act_login_failed", username[:80], ip, "locked")
-        return RedirectResponse("/login?e=locked", status_code=303)
+        return _login_again("locked", username, nxt)
 
     if settings.demo_mode:
         # demo mode only (fake data, no domain): the documented demo password is not a secret
         if username.lower() in ("admin", "administrator") and password == "demo":  # noqa: S105
             db.audit("act_login_failed", username[:80], ip, "privileged_denied")
-            return RedirectResponse("/login?e=privileged_denied", status_code=303)
+            return _login_again("privileged_denied", username, nxt)
         ok = username.lower() == "demo" and password == "demo"  # noqa: S105
         if not ok:
             db.audit("act_login_failed", username[:80], ip, "demo")
-            return RedirectResponse("/login?e=bad_credentials", status_code=303)
+            return _login_again("bad_credentials", username, nxt)
         auth.release_attempt(username, ip, mark)
         sess = auth.create("demo", "Demo-Prüfer" if lang_of(request) == "de" else "Demo auditor", "demo@firma.local",
                            "demo", ["SAMAUDIT-Users"], password, ip)
@@ -272,23 +297,25 @@ async def login_submit(request: Request):
                 auth.release_attempt(username, ip, mark)   # technical error, not a failed attempt
             log.warning("Login failed for %r from %s: %s %s", username[:80], ip, e.code, e.detail)
             db.audit("act_login_failed", username[:80], ip, e.code)
-            code = "bad_credentials" if e.code == "user_not_found" else e.code
-            return RedirectResponse(f"/login?e={code}", status_code=303)
+            shown = "bad_credentials" if e.code == "user_not_found" else e.code
+            return _login_again(shown, username, nxt,
+                                getattr(e, "reason", "") if shown in ("kerberos_failed", "tls_failed") else "")
         except Exception as e:  # noqa: BLE001 – technical error (DC, network): not a failed attempt
             auth.release_attempt(username, ip, mark)
             log.warning("Login failed for %r from %s: %s", username[:80], ip, e)
             db.audit("act_login_failed", username[:80], ip, "bind_failed")
-            return RedirectResponse("/login?e=bind_failed", status_code=303)
+            return _login_again("bind_failed", username, nxt)
         auth.release_attempt(username, ip, mark)
         auth.clear_failures(username, ip)
         sess = auth.create(res.sam, res.display_name, res.upn, res.bind_name, res.matched_groups, password, ip)
     if (old := request.cookies.get(SID_COOKIE)) and old != sess.sid:
         auth.destroy(old)                       # signing in again ends the previous session of this browser
     db.audit("act_login", sess.user, ip, ", ".join(sess.groups))
-    resp = RedirectResponse("/", status_code=303)
+    resp = RedirectResponse(nxt, status_code=303)
     resp.set_cookie(SID_COOKIE, sess.sid, httponly=True, secure=settings.cookie_secure, samesite="strict",
                     path="/")
     resp.delete_cookie(LOGIN_COOKIE)
+    resp.delete_cookie(LAST_USER_COOKIE, path="/login")
     return resp
 
 
@@ -359,7 +386,7 @@ async def scan_start(request: Request):
 async def scan_view(request: Request):
     scan = db.get_scan(_scan_id(request))
     if not scan:
-        return render(request, "error.html", {"msg": "not_found"}, 404)
+        return render(request, "error.html", {"msg": "not_found", "hint": "report_not_found_hint"}, 404)
     if scan["status"] == "done":
         return RedirectResponse(f"/report/{scan['id']}", status_code=303)
     return render(request, "progress.html", {"scan": scan})
@@ -439,7 +466,7 @@ def report_data(scan_id: int) -> dict | None:
 async def report_page(request: Request):
     data = report_data(_scan_id(request))
     if not data:
-        return render(request, "error.html", {"msg": "not_found"}, 404)
+        return render(request, "error.html", {"msg": "not_found", "hint": "report_not_found_hint"}, 404)
     lang = lang_of(request)
     ov = data["ov"]
     os_rows = [(tv(n, lang) if n != "@other" else ("Andere" if lang == "de" else "Other"), c) for n, c in ov.get("os_dist", [])]
@@ -451,7 +478,7 @@ async def report_page(request: Request):
 async def report_pdf(request: Request):
     data = report_data(_scan_id(request))
     if not data:
-        return render(request, "error.html", {"msg": "not_found"}, 404)
+        return render(request, "error.html", {"msg": "not_found", "hint": "report_not_found_hint"}, 404)
     from .pdfreport import build_pdf
     lang = lang_of(request)
     pdf = await run_in_threadpool(build_pdf, data, lang)
@@ -579,9 +606,10 @@ async def cert_upload(request: Request):
     try:
         info = await run_in_threadpool(webcert.install_upload, files, fields.get("password") or None, user)
     except webcert.CertError as e:
-        db.audit("act_cert_failed", user, client_ip(request), str(e)[:200])
+        db.audit("act_cert_failed", user, client_ip(request), code(e.key) if not e.kw and not e.folder else str(e)[:200])
         return _connection(request, cert_err=e.text(lang_of(request)), status=400)
-    db.audit("act_cert_upload", user, client_ip(request), f"{info.get('subject')} bis {(info.get('not_after') or '')[:10]}")
+    db.audit("act_cert_upload", user, client_ip(request),
+             code("audit_cert_valid_until", info.get("subject"), (info.get("not_after") or "")[:10]))
     return RedirectResponse("/connection?c=cert_uploaded#webcert", status_code=303)
 
 
@@ -665,10 +693,10 @@ def _purge():
     # backups hold reports and the activity log too: they go after the shorter of the two periods
     days = min([d for d in (settings.report_retention_days, settings.audit_retention_days) if d and d > 0] or [0])
     if (gone := datastate.prune_by_age(days)):
-        db.audit("act_purge", detail=f"{gone} Sicherungen älter als {days} Tage")
+        db.audit("act_purge", detail=code("audit_purge_backups", gone, days))
     if res["scans"] or res["audit"]:
         log.info("Retention: deleted %s reports and %s activity log entries", res["scans"], res["audit"])
-        db.audit("act_purge", detail=f"{res['scans']} Berichte, {res['audit']} Protokolleinträge")
+        db.audit("act_purge", detail=code("audit_purge", res["scans"], res["audit"]))
 
 
 async def _janitor():
@@ -731,4 +759,20 @@ routes = [
     Mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static"),
 ]
 
-app = Starlette(routes=routes, middleware=[Middleware(SecurityHeaders)], lifespan=lifespan)
+async def _not_found(request: Request, exc: Exception) -> Response:
+    """Unknown address: the normal page with navigation instead of a bare "Not Found"."""
+    if request.url.path.startswith(("/api/", "/static/")):
+        return PlainTextResponse("Not Found", status_code=404)
+    return render(request, "error.html", {"msg": "not_found", "hint": "not_found_hint"}, 404)
+
+
+async def _server_error(request: Request, exc: Exception) -> Response:
+    """Unexpected error: a readable page (details only in the server log – never on the page)."""
+    try:
+        return render(request, "error.html", {"msg": "server_error", "hint": "server_error_hint"}, 500)
+    except Exception:  # noqa: BLE001 – the error page itself must never fail
+        return PlainTextResponse("Internal Server Error", status_code=500)
+
+
+app = Starlette(routes=routes, middleware=[Middleware(SecurityHeaders)], lifespan=lifespan,
+                exception_handlers={404: _not_found, 500: _server_error})

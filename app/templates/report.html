@@ -71,7 +71,7 @@
 {% if ov.warnings or ov.sysvol.status == 'error' %}
 <div class="alert warn u-mt18"><b>{{ t('warnings', lang) }}:</b>
   {% if ov.sysvol.status == 'error' %}{{ t('sysvol_status', lang) }}: {{ tv(ov.sysvol.error, lang) }}{% set kr = 'kerberos_reason_' ~ (ov.sysvol.kerberos_error or '') %}{% if ov.sysvol.kerberos_error and t(kr, lang) != kr %} ({{ t('kerberos_reason_title', lang) }}: {{ t(kr, lang) }}){% endif %}. {% endif %}
-  {% for w in ov.warnings %}{{ w }}{% if not loop.last %}; {% endif %}{% endfor %}
+  {% for w in ov.warnings %}{{ tv(w, lang) }}{% if not loop.last %}; {% endif %}{% endfor %}
 </div>
 {% endif %}
 
@@ -99,7 +99,7 @@
         <div>
           <h4>{{ t('how_fix', lang) }}</h4>
           <p>{{ r.fix[lang] }}</p>
-          {% if r.code %}<div class="code"><pre>{{ r.code }}</pre><button type="button" data-copy data-done="{{ t('copied', lang) }}">{{ t('copy', lang) }}</button></div>{% endif %}
+          {% if r.code %}<div class="code"><pre>{{ code_text(r.code, lang) }}</pre><button type="button" data-copy data-done="{{ t('copied', lang) }}">{{ t('copy', lang) }}</button></div>{% endif %}
         </div>
         {% if f['items'] and f.columns %}
         <div class="full">

@@ -17,6 +17,7 @@ from .adutil import (
     as_int, as_str, as_strs, filetime_to_dt, gentime_to_dt, parse_sd, sid_rid, sid_to_str,
 )
 from .config import settings
+from .i18n import code
 
 log = logging.getLogger("samaudit.ldap")
 
@@ -307,6 +308,8 @@ def open_connection(bind_name: str, password: str, keep_ticket: bool = False):
                 # (e.g. "DC not reachable", "no certificate") says more
                 if last_err is not None and (e.reason in ("ip", "upn", "missing", "realm") or
                                              (e.reason == "kdc_unreachable" and last_err.code == "dc_unreachable")):
+                    if not getattr(last_err, "reason", ""):
+                        last_err.reason = e.reason  # type: ignore[attr-defined] – the sign-in page names it
                     continue
                 last_err = AuthError("kerberos_failed" if not ntlm_ok else "bind_failed", f"{pin_key}: {e}")
                 last_err.reason = e.reason  # type: ignore[attr-defined]
@@ -736,7 +739,7 @@ def collect(conn, progress) -> dict:
             return fn()
         except Exception as e:  # noqa: BLE001
             log.warning("Section %s failed: %s", label, e)
-            warnings.append(f"{label}: {e}")
+            warnings.append(code("warn_section", label))
             failed.add(label)
             return default
 

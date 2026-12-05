@@ -475,10 +475,13 @@ class LoginPageNamesTheReason(unittest.TestCase):
         db.init()
         db.set_kv("kerberos_reason", "skew")
         with mock.patch.object(sys.modules["app.config"].settings, "tls_enabled", False):
-            status, body = _get("/login", "e=kerberos_failed")
+            status, body = _get("/login", "e=kerberos_failed&r=skew")
             self.assertEqual(status, 200)
             self.assertIn("NTP", body)
-            _status, body = _get("/login", "e=bad_credentials")
+            _status, body = _get("/login", "e=bad_credentials&r=skew")
+            self.assertNotIn("NTP", body)
+            # audit 12/2026: the stored reason of someone else's sign-in is not shown to a visitor
+            _status, body = _get("/login", "e=kerberos_failed")
             self.assertNotIn("NTP", body)
 
 

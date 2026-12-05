@@ -123,6 +123,25 @@ T: dict[str, dict[str, str]] = {
     # Scan error codes (scans.error)
     "err_domain_unreadable": {"de": "Das Domänenobjekt konnte nicht gelesen werden.", "en": "The domain object could not be read."},
     "err_aborted_restart": {"de": "Abgebrochen (Neustart)", "en": "Aborted (restart)"},
+    # activity log details ("@key|args", see code() / audit_text())
+    "audit_cert_valid_until": {"de": "{0}, gültig bis {1}", "en": "{0}, valid until {1}"},
+    "audit_no_server_cert": {"de": "{0}: kein Serverzertifikat ({1})", "en": "{0}: not a server certificate ({1})"},
+    "audit_cert_expected": {"de": "{0}: erwartet {1}…, erhalten {2}…", "en": "{0}: expected {1}…, received {2}…"},
+    "audit_cert_names": {"de": "{0}: Zertifikat für {1} statt {2}", "en": "{0}: certificate for {1} instead of {2}"},
+    "audit_further_address": {"de": "{0}: weitere Adresse, {1}", "en": "{0}: further address, {1}"},
+    "audit_new_address_unknown": {"de": "{0}: neue Adresse mit unbekanntem Zertifikat ({1}, SHA256 {2}…)",
+                                  "en": "{0}: new address with an unknown certificate ({1}, SHA256 {2}…)"},
+    "audit_cert_pinned": {"de": "{0}: {1} SHA256 {2}…", "en": "{0}: {1} SHA256 {2}…"},
+    "audit_cert_pinned_dc": {"de": "{0}: {1} SHA256 {2}… (weiterer DC)", "en": "{0}: {1} SHA256 {2}… (further DC)"},
+    "audit_purge_backups": {"de": "{0} Sicherungen älter als {1} Tage", "en": "{0} backups older than {1} days"},
+    "audit_purge": {"de": "{0} Berichte, {1} Protokolleinträge", "en": "{0} reports, {1} activity log entries"},
+    "audit_scan_done": {"de": "{0}: Risikowert {1}", "en": "{0}: risk score {1}"},
+    "audit_scan_error": {"de": "{0}: {1}", "en": "{0}: {1}"},
+    "why_demo": {"de": "Demo-Modus: nur demo/demo", "en": "Demo mode: only demo/demo"},
+    "err_technical": {"de": "Technischer Fehler – die Einzelheiten stehen im Server-Protokoll und im Diagnosepaket (Seite „Protokoll“).",
+                      "en": "Technical error – the details are in the server log and in the diagnostics package (page “Activity log”)."},
+    "warn_section": {"de": "„{arg}“ nicht lesbar – die Prüfungen dazu sind „nicht prüfbar“ (Einzelheiten im Server-Protokoll)",
+                     "en": "“{arg}” not readable – the checks depending on it are “not checkable” (details in the server log)"},
     "err_smb_no_ntlm": {"de": "SYSVOL nicht gelesen: Kerberos war nicht möglich, und NTLM ist ausgeschaltet (LDAP_NTLM=false). "
                                "Abhilfe: DC mit DNS-Namen in DC_HOSTS, Port 88 und Uhrzeit prüfen – oder bewusst LDAP_NTLM=true setzen.",
                         "en": "SYSVOL not read: Kerberos was not possible and NTLM is switched off (LDAP_NTLM=false). "
@@ -235,7 +254,7 @@ T: dict[str, dict[str, str]] = {
     "confidential": {"de": "Vertraulich – nur für den internen Gebrauch", "en": "Confidential – internal use only"},
     "page": {"de": "Seite", "en": "Page"},
     "of": {"de": "von", "en": "of"},
-    "generated": {"de": "Erstellt am", "en": "Generated on"},
+    "generated": {"de": "Scan vom", "en": "Scan of"},
     "rule_id": {"de": "Regel", "en": "Rule"},
     "category": {"de": "Bereich", "en": "Area"},
     "severity": {"de": "Schweregrad", "en": "Severity"},
@@ -253,6 +272,13 @@ T: dict[str, dict[str, str]] = {
     "back": {"de": "Zurück", "en": "Back"},
     "scan_failed": {"de": "Der Scan ist fehlgeschlagen", "en": "The scan failed"},
     "not_found": {"de": "Nicht gefunden", "en": "Not found"},
+    "not_found_hint": {"de": "Diese Seite gibt es nicht. Vielleicht war der Link unvollständig.",
+                       "en": "This page does not exist. Perhaps the link was incomplete."},
+    "report_not_found_hint": {"de": "Den Bericht gibt es nicht (mehr) – er wurde gelöscht, ist nach der Löschfrist entfallen oder noch nicht fertig.",
+                              "en": "This report does not exist (any more) – it was deleted, removed after the retention period, or is not finished yet."},
+    "server_error": {"de": "Ein Fehler ist aufgetreten", "en": "Something went wrong"},
+    "server_error_hint": {"de": "Bitte noch einmal versuchen. Tritt der Fehler wieder auf: Diagnosepaket unter „Protokoll“ herunterladen – die Einzelheiten stehen im Server-Protokoll.",
+                          "en": "Please try again. If it happens again: download the diagnostics package under “Activity log” – the details are in the server log."},
     # Phases
     "phase_start": {"de": "Verbindung wird aufgebaut", "en": "Connecting"},
     "phase_domain": {"de": "Domäne und Richtlinien lesen", "en": "Reading domain and policies"},
@@ -517,6 +543,59 @@ def t(key: str, lang: str = "de", **kw) -> str:
         except (KeyError, IndexError):
             pass
     return s
+
+
+def code(key: str, *args) -> str:
+    """A text for the activity log or a warning, stored language-neutral: "@key|arg|arg" – shown with audit_text()."""
+    return "|".join(["@" + key] + [str(a).replace("|", "/") for a in args])
+
+
+def audit_text(value, lang: str = "de") -> str:
+    """Activity log detail in the reader's language: "@key|a|b" → T[key].format(a, b); a bare error code (e.g.
+    "bad_credentials") → its message; anything else (entries from older versions) as it is."""
+    if not isinstance(value, str) or not value:
+        return "" if value is None else str(value)
+    if value.startswith("@"):
+        key, *args = value[1:].split("|")
+        if key in T:
+            if key == "audit_scan_error" and len(args) == 2:
+                args[1] = audit_text(args[1], lang)
+            try:
+                return t(key, lang).format(*args)
+            except (IndexError, KeyError):
+                return value
+        return value
+    if f"err_{value}" in T:
+        return t(f"err_{value}", lang)
+    if f"why_{value}" in T:
+        return t(f"why_{value}", lang)
+    return value
+
+
+# Commands in the recommended actions are written once (German placeholders and comments); English readers get
+# the same command with English placeholders and comments
+_CODE_EN = [
+    ("<Konto>", "<account>"), ("<andere-domäne>", "<other-domain>"), ("<andere>", "<other-domain>"),
+    ("<domäne>", "<domain>"), ("<Gruppe-der-Server>", "<server-group>"),
+    ("# danach Vererbung im Reiter Sicherheit > Erweitert aktivieren", "# then enable inheritance under Security > Advanced"),
+    ("# Microsoft-Skript New-KrbtgtKeys.ps1", "# Microsoft script New-KrbtgtKeys.ps1"),
+    ("# auf dem betroffenen Rechner", "# on the affected computer"),
+    ("# dann 2 und 3, jeweils mit dfsrmig /getmigrationstate prüfen", "# then 2 and 3, each checked with dfsrmig /getmigrationstate"),
+    ("# je DC", "# on every DC"),
+    ("# Ist-Zustand auf einem DC", "# current state on a DC"),
+    ("# erzeugt AES-Schlüssel", "# creates AES keys"),
+    ("# doppelte SPNs in der Gesamtstruktur", "# duplicate SPNs in the forest"),
+    ("# auf der CA, danach CertSvc neu starten", "# on the CA, then restart CertSvc"),
+    ("# auf einem Client prüfen (2 = Credential Guard läuft)", "# check on a client (2 = Credential Guard is running)"),
+]
+
+
+def code_text(code: str | None, lang: str = "de") -> str:
+    if not code or lang == "de":
+        return code or ""
+    for de, en in _CODE_EN:
+        code = code.replace(de, en)
+    return code
 
 
 def tv(value, lang: str = "de") -> str:

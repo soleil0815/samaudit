@@ -383,6 +383,72 @@ class DashboardAfterDelete(Base):
         self.assertEqual(_get("/", f"samaudit_sid={s.sid}")["status"], 200)
 
 
+class UsabilityTexts(Base):
+    def test_activity_log_in_the_readers_language(self):
+        from app.i18n import audit_text, code
+        d = code("audit_further_address", "firma.local [10.0.10.7]", "dc02.firma.local")
+        self.assertEqual(audit_text(d, "en"), "firma.local [10.0.10.7]: further address, dc02.firma.local")
+        self.assertIn("weitere Adresse", audit_text(d, "de"))
+        self.assertIn("password", audit_text("bad_credentials", "en").lower())
+        self.assertEqual(audit_text("CN=x bis 2027", "en"), "CN=x bis 2027", "entries of older versions as they are")
+        self.assertIn("Technical error", audit_text(code("audit_scan_error", "#4", "technical"), "en"))
+
+    def test_scan_error_is_a_code_not_exception_text(self):
+        from app import scanner
+        sid = db.create_scan("firma.local", "windows", "t", False)
+        boom = OSError("connection reset by 10.0.10.1")
+        with mock.patch("app.ldapsrc.open_connection", side_effect=boom), mock.patch.object(settings, "demo_mode", False):
+            try:
+                scanner._scan_lock.acquire()
+                scanner._run(sid, "u@firma.local", "pw")
+            finally:
+                if scanner._scan_lock.locked():
+                    scanner._scan_lock.release()
+        self.assertEqual(db.get_scan(sid)["error"], "technical")
+
+    def test_section_warning_is_translated(self):
+        from app.i18n import code, tv
+        self.assertIn("not readable", tv(code("warn_section", "trusts"), "en"))
+
+    def test_english_commands_have_english_placeholders(self):
+        from app.i18n import code_text
+        self.assertEqual(code_text("Set-ADUser <Konto> -Replace x", "en"), "Set-ADUser <account> -Replace x")
+        self.assertEqual(code_text("Set-ADUser <Konto>", "de"), "Set-ADUser <Konto>")
+
+
+class SignInFlow(Base):
+    def _token(self, query=""):
+        r = _get("/login", query=query)
+        return r, r["headers"].get("set-cookie", "").split("samaudit_lt=")[1].split(";")[0]
+
+    def test_user_name_stays_and_wanted_page_is_kept(self):
+        settings.demo_mode = True
+        r = _get("/report/7")
+        self.assertIn("next=%2Freport%2F7", r["headers"].get("location", ""))
+        _r, tok = self._token("next=/report/7")
+        res = _post("/login", {"username": "anna", "password": "x", "csrf_token": tok, "next": "/report/7"},
+                    f"samaudit_lt={tok}")
+        self.assertIn("next=%2Freport%2F7", res["headers"]["location"])
+        self.assertIn("samaudit_lu=anna", res["headers"].get("set-cookie", ""))
+        page = _get("/login", "samaudit_lu=anna", "e=bad_credentials&next=/report/7")
+        self.assertIn('value="anna"', page["text"])
+        self.assertIn('name="next" value="/report/7"', page["text"])
+        _r, tok = self._token()
+        ok = _post("/login", {"username": "demo", "password": "demo", "csrf_token": tok, "next": "/report/7"},
+                   f"samaudit_lt={tok}")
+        self.assertEqual(ok["headers"]["location"], "/report/7")
+        _r, tok = self._token()
+        evil = _post("/login", {"username": "demo", "password": "demo", "csrf_token": tok, "next": "//evil.example"},
+                     f"samaudit_lt={tok}")
+        self.assertEqual(evil["headers"]["location"], "/")
+
+    def test_unknown_page_has_the_normal_layout(self):
+        r = _get("/gibt-es-nicht")
+        self.assertEqual(r["status"], 404)
+        self.assertIn("<html", r["text"])
+        self.assertIn("Seite gibt es nicht", r["text"])
+
+
 class SupplyChain(unittest.TestCase):
     def test_new_files_for_an_unchanged_version_are_reported(self):
         sys.path.insert(0, str(ROOT / "tools"))

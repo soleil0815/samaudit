@@ -14,6 +14,7 @@ from .adutil import classify_os, fmt_date
 from .analysis import Ctx
 from .config import settings
 from .rules import CATEGORIES, RULES, Hit, NotApplicable
+from .i18n import code
 
 log = logging.getLogger("samaudit.scan")
 _scan_lock = threading.Lock()
@@ -219,12 +220,13 @@ def _run(scan_id: int, bind_name: str, password: str) -> None:
         overview = build_overview(model)
         db.finish_scan(scan_id, scores, overview, results, round(time.time() - t0, 1),
                        overview.get("fqdn") or settings.domain_fqdn)
-        db.audit("act_scan_done", detail=f"#{scan_id} score={scores['global']}")
+        db.audit("act_scan_done", detail=code("audit_scan_done", f"#{scan_id}", scores["global"]))
     except Exception as e:  # noqa: BLE001
         log.exception("Scan %s failed", scan_id)
-        msg = getattr(e, "code", None) or str(e) or e.__class__.__name__
+        # stored as a code the interface can explain; the technical details are in the server log (above)
+        msg = getattr(e, "code", None) or "technical"
         db.fail_scan(scan_id, msg)
-        db.audit("act_scan_error", detail=f"#{scan_id}: {msg}")
+        db.audit("act_scan_error", detail=code("audit_scan_error", f"#{scan_id}", msg))
     finally:
         _scan_lock.release()
 

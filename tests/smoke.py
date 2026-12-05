@@ -137,7 +137,7 @@ for _p in ("/", "/scans", "/rules"):
     check('class="coffee-card"' in _main and DONATE_URL in _main and "/static/img/bmc-cup.svg" in _main,
           f"coffee card at the bottom of {_p}")
     check(DONATE_URL not in _html[_html.index('<aside class="rail"'):_html.index("<main")], f"no coffee button in the sidebar on {_p}")
-check("Einen Kaffee spendieren" in _page("/", "de") and "Gefällt dir SAMAUDIT?" in _page("/", "de"), "coffee card: German text")
+check("Einen Kaffee spendieren" in _page("/", "de") and "Gefällt Ihnen SAMAUDIT?" in _page("/", "de"), "coffee card: German text")
 check("Buy me a coffee" in _page("/") and "Enjoying SAMAUDIT?" in _page("/"), "coffee card: English text")
 check("coffee-card" not in _page("/connection", sess=None), "coffee card only for signed-in users (and the help page)")
 check(_help.count('class="coffee-card"') == 1, "help: exactly one coffee card")
@@ -204,7 +204,7 @@ check(not pins.check("firma.local [10.0.0.7]", [leaf("firma.local", SA), ca_der]
       "pin: before the first scan a certificate for the domain name itself is adopted")
 with db.conn() as _c:
     _logged = _c.execute("SELECT COUNT(*) FROM audit_log WHERE action='act_cert_pinned' AND detail LIKE ?",
-                         ("firma.local [10.0.0.7]%",)).fetchone()[0]
+                         ("@audit_further_address|firma.local [10.0.0.7]|%",)).fetchone()[0]
 check(_logged == 1, "pin: adopting a further address is noted in the activity log")
 db.set_kv("dc_names", "dc01.firma.local,dc02.firma.local")     # known from the last scan
 check(rejected("firma.local [10.0.0.9]", [leaf("eve.firma.local", SA), ca_der]), "pin: new address, not a DC → rejected")
