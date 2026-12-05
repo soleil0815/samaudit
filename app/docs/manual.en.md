@@ -78,7 +78,7 @@ All 118 checks with ID, area, severity and description. IDs start with `STL-` (s
   - **Remove uploaded certificate** restores the previous one.
 - **Trusted DC certificates:** SAMAUDIT remembers each DC's certificate and DNS name on first contact and later rejects a foreign certificate (protection against man-in-the-middle) – including one the same enterprise CA issued for another computer or user. A further address of the same name (second DC) is only adopted with a certificate of that CA for a known DC (known from the last scan, from `DC_HOSTS` or the domain name itself) and is noted in the activity log. With self-signed DC certificates (Samba) a further DC waits for **approval**: it is listed here under "Waiting for approval" with its fingerprint – compare it and click **Approve** (or `docker exec samaudit python -m app.pins approve "<entry>"`). `PIN_NEW_DC=auto` trusts on first contact as before. The top of the section also shows how SAMAUDIT is connected to the DC (LDAPS, StartTLS, Kerberos or NTLM) and – if Kerberos was not used – why. Normal renewals stay valid. After an **intended** certificate or CA change (or a new DC), reset it – for security reasons on the server: `docker exec samaudit python -m app.pins reset <DC>`. With `PIN_RESET_WEB=true` in `.env` the **Reset** button here works as well.
 
-- **DC without a certificate:** if a Windows DC offers no LDAPS (no enterprise CA), SAMAUDIT tries StartTLS and then **Kerberos on port 389** – encrypted ("sign and seal"), and the DC proves its identity. For this the DC must be listed by its DNS name in `DC_HOSTS` (not an IP), port 88 must be open and the clock must be right (at most 5 minutes apart). If Kerberos does not work, the sign-in page and this page name the reason. Last resort: `LDAP_NTLM=true` – encrypted too, but without authenticating the DC. A certificate for the DC remains the simplest (instructions in the README, section "DC without a certificate").
+- **DC without a certificate:** if a Windows DC offers no LDAPS (no enterprise CA), SAMAUDIT tries StartTLS and then **Kerberos on port 389** – encrypted ("sign and seal"). If the DC has proven itself with a certificate before, SAMAUDIT does not use port 389 for security reasons (message "DC no longer offers LDAPS"; removed on purpose: `pins reset`). For this the DC must be listed by its DNS name in `DC_HOSTS` (not an IP), port 88 must be open and the clock must be right (at most 5 minutes apart). If Kerberos does not work, the sign-in page and this page name the reason. Last resort: `LDAP_NTLM=true` – encrypted too, but without authenticating the DC. A certificate for the DC remains the simplest (instructions in the README, section "DC without a certificate").
 
 ### Activity log
 
@@ -107,6 +107,9 @@ Bottom left: **DE / EN** switches the language, **System / Light / Dark** the ap
 | The account is locked / disabled / must change its password | Resolve in the domain (e.g. change the password on a PC). |
 | No domain controller reachable | Check network and `DC_HOSTS` (Part B). |
 | The domain controller's certificate has changed | Possible attack **or** intended certificate change / new DC. If intended: on the server `docker exec samaudit python -m app.pins reset <DC>`. |
+| No encrypted connection possible (LDAPS/StartTLS) | The DC has no certificate: Kerberos needs the DC name in `DC_HOSTS`, port 88 and the right clock (the **Connection** page names the reason) – or give the DC a certificate (README "DC without a certificate"). |
+| The DC used to have a verified certificate but no longer offers LDAPS/StartTLS | Possible attack **or** the DC's certificate is gone/expired. Check the certificate on the DC; if it was removed on purpose: `docker exec samaudit python -m app.pins reset <DC>`. |
+| New DC waits for approval | Compare the fingerprint on the **Connection** page and approve. |
 | Session expired | Sign in again. |
 
 ## Part B – Operations
@@ -155,7 +158,7 @@ All settings live in the `.env` file (annotated template: `.env.example`). After
 | `DOMAIN_FQDN` | – | DNS name of the domain (required) |
 | `DC_HOSTS` | `DOMAIN_FQDN` | fixed DCs, separated by `;` |
 | `PIN_NEW_DC` | `approve` | further DC with a self-signed certificate only after approval (`auto` = trust at once) |
-| `LDAP_KERBEROS` | `true` | Windows DC without a certificate: sign in with Kerberos on port 389 (encrypted, DC authenticated); also for SYSVOL |
+| `LDAP_KERBEROS` | `true` | Windows DC without a certificate: sign in with Kerberos on port 389 (encrypted); never for a DC that already had a certificate; also for SYSVOL |
 | `LDAP_NTLM` | `false` | last resort without Kerberos: NTLM on port 389 (encrypted, DC not authenticated) |
 | `ALLOWED_GROUPS` | `SAMAUDIT-Users` | auditor group(s); without the setting `SAMAUDIT-Benutzer` is accepted as well |
 | `DENIED_GROUPS` | – | additionally blocked groups |
@@ -213,7 +216,7 @@ Or in one step: `sh update.sh --restore --version=2.0.0`.
 
 ### Security updates and versions
 
-Every component of the image has a pinned version: the base image (Debian 13 "trixie", Python 3.13) with its checksum, the Debian packages and the Python packages. Early on patch day – the second Tuesday of every month – GitHub checks whether there are newer packages within this base. If so, it rebuilds without cache, tests inside the image and scans with Trivy. Only if everything passes is a security update published with the version `<version>-s<n>`, e.g. `2.0.0-s1`, and as `latest`. **News** gets its own entry for it (e.g. "v2.0.0-s1") naming the changed packages, marked as unread like a new version; the exact versions are listed in `CHANGELOG-SECURITY.md`. If there is nothing new, nothing happens. The running version is shown bottom left and at `/healthz` (field `image`).
+Every component of the image has a pinned version: the base image (Debian 13 "trixie", Python 3.13) with its checksum, the Debian packages and the Python packages. Early on patch day – the second Tuesday of every month – GitHub checks whether there are newer packages within this base. If so, it rebuilds without cache, tests inside the image and scans with Trivy. Only if everything passes is a security update published with the version `<version>-s<n>`, e.g. `2.0.0-s1`, and as `latest`. **What's new** gets its own entry for it (e.g. "v2.0.0-s1") naming the changed packages, marked as unread like a new version; the exact versions are listed in `CHANGELOG-SECURITY.md`. If there is nothing new, nothing happens. The running version is shown bottom left and at `/healthz` (field `image`).
 
 Anyone using `latest` (container manager or `docker compose pull && docker compose up -d`) gets the update. To stay on a version, specify it explicitly.
 

@@ -1,12 +1,38 @@
 [
   {
+    "version": "2.7.3",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "type": "security",
+        "de": "Ein DC, der sich schon einmal mit Zertifikat ausgewiesen hat, wird nicht mehr per Kerberos oder NTLM auf Port 389 angesprochen, wenn sein LDAPS fehlt – ohne Keytab beweist Kerberos den DC nicht. Neue Meldung „DC bietet kein LDAPS mehr an“. „Kein NTLM nach Kerberos“ gilt jetzt auch nach einem Neustart.",
+        "en": "A DC that has proven itself with a certificate is no longer used with Kerberos or NTLM on port 389 when its LDAPS is missing – without a keytab Kerberos does not prove the DC. New message “DC no longer offers LDAPS”. “No NTLM after Kerberos” now also holds after a restart."
+      },
+      {
+        "type": "security",
+        "de": "DC-Freigabe: Ein alter wartender Eintrag ersetzt kein inzwischen gemerktes Zertifikat mehr; Freigabe nur mit dem angezeigten Fingerabdruck; „Verwerfen“ steht im Protokoll.",
+        "en": "DC approval: an old waiting entry no longer replaces a certificate pinned in the meantime; approval only with the fingerprint shown; “Discard” is noted in the activity log."
+      },
+      {
+        "type": "fix",
+        "de": "Bericht: „Behoben“ und „Neu“ zählen nicht mehr Prüfungen, die nur nicht prüfbar waren; Vergleich und Verlauf nur mit Scans derselben Domäne (ohne Demo-Scans). Lief SYSVOL per NTLM, steht der Grund im Bericht. Mit LDAP_CERT_MODE=trust steht die Verbindung nicht mehr als „Zertifikat geprüft“ da.",
+        "en": "Report: “resolved” and “new” no longer count checks that just could not be checked; comparison and trend only with scans of the same domain (no demo scans). If SYSVOL used NTLM, the report names the reason. With LDAP_CERT_MODE=trust the connection is no longer shown as “certificate checked”."
+      },
+      {
+        "type": "fix",
+        "de": "Laufender Scan zeigt keinen falschen Fehlerkasten mehr; Hinweis bei abgelaufenem Formular; Bericht auf dem Handy ohne seitliches Scrollen; englische Texte und Barrierefreiheit verbessert.",
+        "en": "A running scan no longer shows a wrong error box; hint for an expired form; report without sideways scrolling on phones; English texts and accessibility improved."
+      }
+    ]
+  },
+  {
     "version": "2.7.2",
     "date": "2026-11-27",
     "items": [
       {
         "type": "feature",
         "de": "Sicherheitsupdates (z. B. 2.7.2-s1) erscheinen jetzt auch hier unter Neuigkeiten – mit den geänderten Paketen und als ungelesen markiert. Die genauen Versionen stehen in CHANGELOG-SECURITY.md.",
-        "en": "Security updates (e.g. 2.7.2-s1) now also appear here under News – with the changed packages and marked as unread. The exact versions are listed in CHANGELOG-SECURITY.md."
+        "en": "Security updates (e.g. 2.7.2-s1) now also appear here under What's new – with the changed packages and marked as unread. The exact versions are listed in CHANGELOG-SECURITY.md."
       }
     ]
   },

@@ -81,7 +81,7 @@ resolve
 # cooldown: hold back releases younger than COOLDOWN_DAYS and resolve again (a few rounds for new sub-dependencies)
 if [ "$COOLDOWN_DAYS" -gt 0 ]; then
   for f in "" "-dev" "-build"; do cp "$work/constraints$f.txt" "$work/constraints$f.base"; done
-  for round in 1 2 3; do
+  for round in 1 2 3 4; do
     held=""
     for f in "" "-dev" "-build"; do
       old="$work/old-requirements.txt"; [ "$f" = "-dev" ] && old="$work/old-dev.txt"
@@ -90,8 +90,13 @@ if [ "$COOLDOWN_DAYS" -gt 0 ]; then
       if [ -n "$h" ]; then printf '%s\n' "$h" >> "$work/constraints$f.txt"; held="$held$h"$'\n'; fi
     done
     [ -n "$held" ] || break
+    if [ "$round" = 4 ]; then   # the result of the last round is checked too – say so if something is still young
+      echo "::warning title=Cooldown::still younger than $COOLDOWN_DAYS days after 3 rounds: $(printf '%s' "$held" | tr '\n' ' ')"
+      break
+    fi
     echo "cooldown ($COOLDOWN_DAYS days), round $round – held back:"; printf '%s' "$held" | sed 's/^/  /'
     if ! resolve; then          # held-back versions do not fit together: take the newest instead of failing
+      echo "::warning title=Cooldown::held-back versions do not fit together – the newest versions are used (no cooldown)"
       echo "cooldown not resolvable – using the newest versions" >&2
       for f in "" "-dev" "-build"; do cp "$work/constraints$f.base" "$work/constraints$f.txt"; done
       resolve; break

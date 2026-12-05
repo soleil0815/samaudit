@@ -45,7 +45,7 @@
       <div class="login-foot">
         <span>{{ t('login_footer', lang) }}</span>
         <span>{{ 'Open Source unter' if lang == 'de' else 'Open source under' }} AGPL-3.0-or-later (<a class="u-link-inherit" href="{{ SOURCE_URL }}" target="_blank" rel="noopener noreferrer">{{ 'Quellcode' if lang == 'de' else 'source code' }}</a>) · <a class="u-link-inherit" href="/help">{{ t('nav_help', lang) }}</a> · <a class="u-link-inherit" href="/privacy">{{ t('nav_privacy', lang) }}</a> · <a class="u-link-inherit" href="https://helfi.space" target="_blank" rel="noopener noreferrer">helfi.space</a></span>
-        <span class="langs"><a href="/lang/de?next=/login" class="{{ 'on' if lang == 'de' }}">DE</a><a href="/lang/en?next=/login" class="{{ 'on' if lang == 'en' }}">EN</a></span>
+        <span class="langs" role="group" aria-label="{{ 'Sprache' if lang == 'de' else 'Language' }}"><a href="/lang/de?next=/login" class="{{ 'on' if lang == 'de' }}" hreflang="de">DE</a><a href="/lang/en?next=/login" class="{{ 'on' if lang == 'en' }}" hreflang="en">EN</a></span>
       </div>
     </form>
   </section>

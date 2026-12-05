@@ -70,9 +70,16 @@ def trend(points: list[tuple[str, int, int]], lang: str, width: int = 560, heigh
         dots.append(f'<g class="pt" data-tip="{escape(lab)}: {v}"><circle class="hit" cx="{x:.1f}" cy="{y:.1f}" r="12"/>'
                     f'<circle class="dot {level_class(v)}" cx="{x:.1f}" cy="{y:.1f}" r="4.5"/></g>')
         if i % every == 0 or i == len(points) - 1:
-            labels.append(f'<text class="axis" x="{x:.1f}" y="{height - 6}" text-anchor="middle">{escape(lab[:5])}</text>')
+            labels.append(f'<text class="axis" x="{x:.1f}" y="{height - 6}" text-anchor="middle">{escape(_short_date(lab))}</text>')
     return (f'<svg class="trend" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(t("trend", lang))}">'
             f'{"".join(grid)}<path class="line" d="{path}"/>{"".join(dots)}{"".join(labels)}</svg>')
+
+
+def _short_date(lab: str) -> str:
+    """Axis label: "05.12" from "05.12.2026", "12-05" from "2026-12-05" (the tooltip keeps the full date)."""
+    if len(lab) >= 10 and lab[4] == "-" and lab[7] == "-":
+        return lab[5:10]
+    return lab[:5]
 
 
 def hbars(rows: list[tuple[str, int]], width: int = 520, unit: str = "") -> str:

@@ -1,3 +1,4 @@
 # Known false positives for the ZAP scan (zap-scan.sh): one line per rule, TAB separated:
 # <rule id>	IGNORE	<why it is not a problem here>
 # Only the code audit adds lines here, each with a reason – never to silence a real finding.
+2	IGNORE	/help zeigt das feste Handbuch (app/docs/*.md); 10.0.10.10 ist ein Doku-Beispiel fuer docker-compose.override.yml, keine Adresse aus Konfiguration oder Daten

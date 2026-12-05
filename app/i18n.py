@@ -34,7 +34,7 @@ T: dict[str, dict[str, str]] = {
     "err_privileged_denied": {"de": "Admin-Konten dürfen sich aus Sicherheitsgründen nicht anmelden. Bitte verwenden Sie Ihr normales Benutzerkonto aus der Prüfer-Gruppe.",
                               "en": "Admin accounts are not allowed to sign in for security reasons. Please use your normal user account from the auditor group."},
     "err_group_missing": {"de": "Die Prüfer-Gruppe aus ALLOWED_GROUPS existiert in der Domäne nicht. Bitte anlegen und Konten aufnehmen.",
-                          "en": "The auditor group from ALLOWED_GROUPS does not exist in the domain."},
+                          "en": "The auditor group from ALLOWED_GROUPS does not exist in the domain. Please create it and add the accounts."},
     "auto_detected": {"de": "automatisch erkannt", "en": "detected automatically"},
     "na_restricted": {"de": "Mit den Rechten eines normalen Kontos nicht lesbar.", "en": "Not readable with normal user rights."},
     "scan_rights": {"de": "Scan mit normalen Benutzerrechten", "en": "Scan with normal user rights"},
@@ -53,6 +53,12 @@ T: dict[str, dict[str, str]] = {
                      "en": "The DC's TLS certificate could not be verified. Provide the CA certificate (LDAP_CA_FILE)."},
     "err_tls_required": {"de": "Der DC verlangt eine verschlüsselte Verbindung. LDAPS oder StartTLS aktivieren.",
                          "en": "The DC requires an encrypted connection. Enable LDAPS or StartTLS."},
+    "err_tls_downgrade": {"de": "Der DC hatte bisher ein geprüftes Zertifikat, bietet jetzt aber kein LDAPS/StartTLS an. Aus Sicherheitsgründen "
+                                 "meldet sich SAMAUDIT dann nicht ohne Zertifikat (Kerberos/NTLM) an. Bitte das Zertifikat des DCs prüfen. "
+                                 "Wurde es absichtlich entfernt: docker exec samaudit python -m app.pins reset",
+                          "en": "The DC used to have a verified certificate but no longer offers LDAPS/StartTLS. For security reasons SAMAUDIT "
+                                "then does not sign in without a certificate (Kerberos/NTLM). Please check the DC's certificate. "
+                                "If it was removed on purpose: docker exec samaudit python -m app.pins reset"},
     "err_tls_failed": {"de": "Keine verschlüsselte Verbindung möglich (LDAPS/StartTLS). Hat der DC kein Zertifikat? Siehe Handbuch „DC ohne Zertifikat“.",
                        "en": "No encrypted connection possible (LDAPS/StartTLS). Does the DC have no certificate? See the manual, “DC without a certificate”."},
     "err_dc_pending": {"de": "Ein neuer Domänencontroller wartet auf Freigabe seines Zertifikats. Freigeben unter „Verbindung“ oder auf dem Server: docker exec samaudit python -m app.pins approve <DC>",
@@ -66,8 +72,12 @@ T: dict[str, dict[str, str]] = {
     "ldap_mode_title": {"de": "Verbindung zum DC", "en": "Connection to the DC"},
     "ldap_mode_ldaps": {"de": "LDAPS (verschlüsselt, Zertifikat geprüft)", "en": "LDAPS (encrypted, certificate checked)"},
     "ldap_mode_starttls": {"de": "StartTLS auf Port 389 (verschlüsselt, Zertifikat geprüft)", "en": "StartTLS on port 389 (encrypted, certificate checked)"},
-    "ldap_mode_kerberos": {"de": "Kerberos auf Port 389 (verschlüsselt, der DC hat sich per Kerberos ausgewiesen)",
-                           "en": "Kerberos on port 389 (encrypted, the DC proved its identity with Kerberos)"},
+    "ldap_mode_kerberos": {"de": "Kerberos auf Port 389 (verschlüsselt; ein Zertifikat für den DC schützt besser, siehe „DC ohne Zertifikat“)",
+                           "en": "Kerberos on port 389 (encrypted; a certificate for the DC protects better, see “DC without a certificate”)"},
+    "ldap_mode_ldaps_unchecked": {"de": "LDAPS – verschlüsselt, aber das Zertifikat wird nicht geprüft (LDAP_CERT_MODE=trust, nur für Testlabore)",
+                                  "en": "LDAPS – encrypted, but the certificate is not checked (LDAP_CERT_MODE=trust, test labs only)"},
+    "ldap_mode_starttls_unchecked": {"de": "StartTLS auf Port 389 – verschlüsselt, aber das Zertifikat wird nicht geprüft (LDAP_CERT_MODE=trust, nur für Testlabore)",
+                                     "en": "StartTLS on port 389 – encrypted, but the certificate is not checked (LDAP_CERT_MODE=trust, test labs only)"},
     "ldap_mode_ntlm": {"de": "NTLM auf Port 389 – verschlüsselt, aber der DC wird nicht geprüft. Besser: Kerberos (DC mit DNS-Namen in DC_HOSTS, Port 88, richtige Uhrzeit) oder ein Zertifikat für den DC (Handbuch „DC ohne Zertifikat“).",
                        "en": "NTLM on port 389 – encrypted, but the DC is not authenticated. Better: Kerberos (DC by DNS name in DC_HOSTS, port 88, correct time) or a certificate for the DC (manual, “DC without a certificate”)."},
     "ldap_mode_plain": {"de": "Unverschlüsselt (LDAP_ALLOW_PLAIN) – nur für Tests", "en": "Unencrypted (LDAP_ALLOW_PLAIN) – tests only"},
@@ -122,7 +132,7 @@ T: dict[str, dict[str, str]] = {
     "start_scan": {"de": "Scan starten", "en": "Start scan"},
     "scan_running": {"de": "Scan läuft …", "en": "Scan running …"},
     "scan_hint": {"de": "Der Scan liest die Domäne mit den Rechten Ihres normalen Kontos aus – ohne Admin-Rechte. Je nach Größe dauert das einige Sekunden bis wenige Minuten.",
-                  "en": "The scan reads the domain with your permissions. Depending on size it takes seconds to a few minutes."},
+                  "en": "The scan reads the domain with the permissions of your normal account – without admin rights. Depending on size it takes seconds to a few minutes."},
     "no_scans": {"de": "Noch kein Scan vorhanden. Starten Sie den ersten Scan, um einen Bericht zu erhalten.",
                  "en": "No scan yet. Start the first scan to get a report."},
     "last_scan": {"de": "Letzter Scan", "en": "Latest scan"},
@@ -353,6 +363,7 @@ T: dict[str, dict[str, str]] = {
     "act_cert_pinned": {"de": "DC-Zertifikat gemerkt", "en": "DC certificate pinned"},
     "act_cert_pending": {"de": "Neuer DC wartet auf Freigabe", "en": "New DC waits for approval"},
     "act_cert_approved": {"de": "Neuer DC freigegeben", "en": "New DC approved"},
+    "act_cert_discarded": {"de": "Wartender DC verworfen", "en": "Waiting DC discarded"},
     "act_cert_mismatch": {"de": "DC-Zertifikat geändert!", "en": "DC certificate changed!"},
     "act_pin_reset": {"de": "Gemerktes Zertifikat zurückgesetzt", "en": "Pinned certificate reset"},
     "act_session_revoked": {"de": "Sitzung beendet – Berechtigung im AD entzogen", "en": "Session ended – authorisation revoked in AD"},
@@ -360,7 +371,7 @@ T: dict[str, dict[str, str]] = {
                                 "Aus Sicherheitsgründen wurde die Anmeldung abgebrochen. Wenn die Änderung gewollt ist (z. B. neue CA): "
                                 "docker exec samaudit python -m app.pins reset",
                          "en": "The domain controller certificate changed and no longer matches the pinned one. Sign-in was aborted. "
-                               "If the change is expected: docker exec samaudit python -m app.pins reset"},
+                               "If the change is expected (e.g. new CA): docker exec samaudit python -m app.pins reset"},
     "nav_settings": {"de": "Verbindung", "en": "Connection"},
     "webcert_title": {"de": "HTTPS-Zertifikat der Weboberfläche", "en": "HTTPS certificate of the web interface"},
     "webcert_own": {"de": "Eigenes Zertifikat", "en": "Own certificate"},

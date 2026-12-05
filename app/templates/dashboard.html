@@ -16,6 +16,7 @@
   </form>
   {% endif %}
 </div>
+{% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
 
 {% if compose_msg %}
 <div class="news-strip sec" role="alert">

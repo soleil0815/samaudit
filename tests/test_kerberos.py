@@ -400,7 +400,7 @@ class SmbWithKerberos(unittest.TestCase):
     KRB = {"ccache": "MEMORY:abc", "host": "DC01.firma.local"}
 
     def setUp(self):
-        sysvol._smb_kerberos_seen.clear()
+        ldapseal.reset_state()
 
     def _scan(self, fail=False, krb=KRB):
         seen: list = []

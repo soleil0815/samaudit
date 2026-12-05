@@ -78,7 +78,7 @@ Alle 118 Prüfungen mit Kennung, Bereich, Schweregrad und Beschreibung. Die Kenn
   - **Hochgeladenes Zertifikat entfernen** stellt das vorherige wieder her.
 - **Vertrauenswürdige DC-Zertifikate:** SAMAUDIT merkt sich beim ersten Kontakt das Zertifikat jedes DCs samt seinem DNS-Namen und lehnt später ein fremdes Zertifikat ab (Schutz vor Man-in-the-Middle) – auch eines, das dieselbe Unternehmens-CA für einen anderen Rechner oder Benutzer ausgestellt hat. Eine weitere Adresse desselben Namens (zweiter DC) wird nur mit einem Zertifikat dieser CA für einen bekannten DC übernommen (bekannt aus dem letzten Scan, aus `DC_HOSTS` oder dem Domänennamen selbst) und im Protokoll vermerkt. Bei selbst ausgestellten DC-Zertifikaten (Samba) wartet ein weiterer DC auf **Freigabe**: Er steht hier unter „Wartet auf Freigabe“ mit Fingerabdruck – vergleichen und **Freigeben** (oder `docker exec samaudit python -m app.pins approve "<Eintrag>"`). `PIN_NEW_DC=auto` vertraut wie früher beim ersten Kontakt. Oben steht außerdem, wie SAMAUDIT mit dem DC verbunden ist (LDAPS, StartTLS, Kerberos oder NTLM) und – falls Kerberos nicht genutzt wurde – warum. Normale Erneuerungen bleiben gültig. Nach einem **gewollten** Zertifikats- oder CA-Wechsel (oder einem neuen DC) zurücksetzen – aus Sicherheitsgründen auf dem Server: `docker exec samaudit python -m app.pins reset <DC>`. Mit `PIN_RESET_WEB=true` in der `.env` geht das auch hier über **Zurücksetzen**.
 
-- **DC ohne Zertifikat:** Bietet ein Windows-DC kein LDAPS (keine Unternehmens-CA), versucht SAMAUDIT StartTLS und dann **Kerberos auf Port 389** – verschlüsselt („Sign and Seal“), der DC weist sich dabei aus. Dafür muss der DC mit seinem DNS-Namen in `DC_HOSTS` stehen (keine IP), Port 88 offen sein und die Uhrzeit stimmen (höchstens 5 Minuten Abweichung). Klappt Kerberos nicht, nennen Anmeldeseite und diese Seite den Grund. Notlösung: `LDAP_NTLM=true` – ebenfalls verschlüsselt, aber ohne Prüfung des DC. Am einfachsten bleibt ein Zertifikat für den DC (Anleitung in der README, Abschnitt „DC ohne Zertifikat“).
+- **DC ohne Zertifikat:** Bietet ein Windows-DC kein LDAPS (keine Unternehmens-CA), versucht SAMAUDIT StartTLS und dann **Kerberos auf Port 389** – verschlüsselt („Sign and Seal“). Hat sich der DC früher schon mit Zertifikat ausgewiesen, nutzt SAMAUDIT Port 389 aus Sicherheitsgründen nicht (Meldung „DC bietet kein LDAPS mehr an“; gewollt entfernt: `pins reset`). Dafür muss der DC mit seinem DNS-Namen in `DC_HOSTS` stehen (keine IP), Port 88 offen sein und die Uhrzeit stimmen (höchstens 5 Minuten Abweichung). Klappt Kerberos nicht, nennen Anmeldeseite und diese Seite den Grund. Notlösung: `LDAP_NTLM=true` – ebenfalls verschlüsselt, aber ohne Prüfung des DC. Am einfachsten bleibt ein Zertifikat für den DC (Anleitung in der README, Abschnitt „DC ohne Zertifikat“).
 
 ### Protokoll
 
@@ -107,6 +107,9 @@ Links unten: **DE / EN** wechselt die Sprache, **System / Hell / Dunkel** die Da
 | Das Konto ist in der Domäne gesperrt / deaktiviert / Passwort muss geändert werden | In der Domäne klären (z. B. Passwort am PC ändern). |
 | Kein Domänencontroller erreichbar | Netzwerk und `DC_HOSTS` prüfen (Teil B). |
 | Das Zertifikat des Domänencontrollers hat sich geändert | Möglicher Angriff **oder** gewollter Zertifikatswechsel bzw. neuer DC. Wenn gewollt: auf dem Server `docker exec samaudit python -m app.pins reset <DC>`. |
+| Keine verschlüsselte Verbindung möglich (LDAPS/StartTLS) | Der DC hat kein Zertifikat: Kerberos braucht den DC-Namen in `DC_HOSTS`, Port 88 und die richtige Uhrzeit (Seite **Verbindung** nennt den Grund) – oder dem DC ein Zertifikat geben (README „DC ohne Zertifikat“). |
+| Der DC hatte bisher ein geprüftes Zertifikat, bietet jetzt aber kein LDAPS/StartTLS an | Möglicher Angriff **oder** das Zertifikat des DCs ist weg/abgelaufen. Zertifikat am DC prüfen; wurde es absichtlich entfernt: `docker exec samaudit python -m app.pins reset <DC>`. |
+| Neuer DC wartet auf Freigabe | Auf der Seite **Verbindung** den Fingerabdruck vergleichen und freigeben. |
 | Sitzung abgelaufen | Erneut anmelden. |
 
 ## Teil B – Betrieb
@@ -155,7 +158,7 @@ Alle Einstellungen stehen in der Datei `.env` (Vorlage mit Erklärungen: `.env.e
 | `DOMAIN_FQDN` | – | DNS-Name der Domäne (Pflicht) |
 | `DC_HOSTS` | `DOMAIN_FQDN` | feste DCs, mit `;` getrennt |
 | `PIN_NEW_DC` | `approve` | weiterer DC mit selbst ausgestelltem Zertifikat nur nach Freigabe (`auto` = sofort vertrauen) |
-| `LDAP_KERBEROS` | `true` | Windows-DC ohne Zertifikat: per Kerberos auf Port 389 anmelden (verschlüsselt, DC geprüft); auch für SYSVOL |
+| `LDAP_KERBEROS` | `true` | Windows-DC ohne Zertifikat: per Kerberos auf Port 389 anmelden (verschlüsselt); nie für einen DC, der schon ein Zertifikat hatte; auch für SYSVOL |
 | `LDAP_NTLM` | `false` | Notlösung ohne Kerberos: per NTLM auf Port 389 (verschlüsselt, DC nicht geprüft) |
 | `ALLOWED_GROUPS` | `SAMAUDIT-Users` und `SAMAUDIT-Benutzer` | Prüfer-Gruppe(n); ohne Einstellung gelten beide Namen |
 | `DENIED_GROUPS` | – | zusätzlich gesperrte Gruppen |

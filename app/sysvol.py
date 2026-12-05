@@ -177,9 +177,6 @@ def _scan_script(data: bytes, path: str, found: list) -> None:
             return
 
 
-_smb_kerberos_seen: set[str] = set()     # DC names with which SMB Kerberos worked in this process
-
-
 def kerberos_ticket(host: str, bind_name: str, password: str):
     """Kerberos ticket for SMB when LDAP did not use Kerberos (e.g. LDAPS): the password has just been accepted by
     the DC, so this request cannot count towards the account lockout. None if Kerberos is not possible."""
@@ -207,7 +204,8 @@ def _register(server: str, username: str, password: str, kerberos: dict | None, 
             smbclient.register_session(host, username=spnego.KerberosCCache(ccache=kerberos["ccache"]),
                                        password=None, connection_timeout=settings.smb_timeout,
                                        require_signing=True, auth_protocol="kerberos")
-            _smb_kerberos_seen.add(host)
+            from . import ldapseal
+            ldapseal.remember_seen(ldapseal.SEEN_SMB, host)
             result["auth"] = "kerberos"
             return host
         except Exception as e:  # noqa: BLE001
@@ -217,7 +215,8 @@ def _register(server: str, username: str, password: str, kerberos: dict | None, 
                 smbclient.reset_connection_cache(fail_on_error=False)
             except Exception:  # noqa: BLE001
                 pass
-            if host in _smb_kerberos_seen:
+            from . import ldapseal
+            if ldapseal.was_seen(ldapseal.SEEN_SMB, host):
                 # it worked before: someone blocking port 88 must not be able to force NTLM
                 raise RuntimeError(f"SMB Kerberos to {host} not possible (it worked before) – no fallback to NTLM") from None
             log.info("SYSVOL: Kerberos to %s not possible (%s) – NTLM is used", host, result["kerberos_error"])

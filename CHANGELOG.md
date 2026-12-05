@@ -4,6 +4,18 @@
 
 Program versions. Monthly security updates on patch day, the second Tuesday (same program, new package versions only) are listed in [CHANGELOG-SECURITY.md](CHANGELOG-SECURITY.md) (German).
 
+## 2.7.3 – code audit 12/2026
+
+- **No port 389 after a certificate:** a DC that has proven itself with a certificate (pinned – also under another address of the same name – or `LDAP_CERT_MODE=verify`) is no longer used with Kerberos or NTLM on port 389 when its LDAPS/StartTLS is missing. Without a keytab Kerberos does not prove the DC: someone in between who blocks LDAPS and answers with an own KDC could otherwise accept any password. New message "DC no longer offers LDAPS"; if the certificate was removed on purpose: `python -m app.pins reset`.
+- **"No NTLM after Kerberos" survives restarts:** the DCs with which Kerberos has worked (LDAP and SYSVOL) are kept in the database instead of only in memory.
+- **DC approval:** an old waiting entry can no longer replace a DC certificate that has been pinned in the meantime; approval in the web interface only with the fingerprint shown; "Discard" is noted in the activity log, approval with the IP address.
+- **Report:** "resolved since the previous scan" only counts checks that pass now (not ones that could not be checked), and "new" only checks that passed last time. Comparison and trend only use scans of the same domain – demo scans no longer mix in. English trend axis shows month and day instead of "2026-".
+- **Report:** if SYSVOL used NTLM, the report names why Kerberos did not work. With `LDAP_CERT_MODE=trust` the connection is no longer shown as "certificate checked".
+- **Interface:** a running scan no longer shows the red "scan failed" box; a scan start with an expired form explains why; the report no longer scrolls sideways on phones; missing English text parts added; accessibility of the sign-in language switch and the scan progress.
+- **Configuration check:** `LDAP_SSL=false` and `LDAP_STARTTLS=false` with Kerberos/NTLM switched on is no longer reported as a configuration error.
+- **Diagnostics package:** DC names from older scans and of waiting DCs are replaced by placeholders too.
+- Security headers COOP/CORP/COEP (ZAP scan).
+
 ## 2.7.2 – security updates under News
 
 - **Own entry for every security update:** **News** now also lists a security update (e.g. `v2.7.2-s1`) with the changed packages – base image, Debian, Python. It is marked as unread like a new version and shown at the top of the overview. The exact versions are still listed in `CHANGELOG-SECURITY.md`. The security update on GitHub writes the entry itself.

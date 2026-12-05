@@ -132,14 +132,14 @@ Other modes: `trust` (always trust, no check – test labs only) and `verify` (c
 
 A Windows DC only offers LDAPS once it has a certificate – with an enterprise CA it gets one automatically, without a CA it does not. SAMAUDIT tries **LDAPS (636)**, **StartTLS (389)** and then **port 389 with Kerberos** – encrypted with "sign and seal", like the Windows admin tools (RSAT). The method used is shown under **Connection** and in the report.
 
-- **Kerberos** (`LDAP_KERBEROS=true`, default): the DC proves its identity with its Kerberos key, the data is encrypted with AES, and it also works in domains in which NTLM is switched off. Requirements:
+- **Kerberos** (`LDAP_KERBEROS=true`, default): the data is encrypted with AES, and it also works in domains in which NTLM is switched off. Without a keytab, however, Kerberos does not prove to SAMAUDIT that it is talking to the real DC (someone in between who answers with an own KDC could accept any password) – a certificate (LDAPS) protects better. That is why port 389 is **never** used for a DC that has already proven itself with a certificate (pinned, or `LDAP_CERT_MODE=verify`): if its LDAPS/StartTLS is missing, the sign-in is refused (message "DC no longer offers LDAPS"). If the certificate was removed on purpose: `docker exec samaudit python -m app.pins reset`. Requirements:
   - the DC is listed by its **DNS name** in `DC_HOSTS` (e.g. `dc01.firma.local`, not an IP – the ticket is issued for this name; a name from the network is deliberately not used),
   - **port 88 (TCP)** from the container to the DC is open,
   - the **clocks** of the Docker host and the DC differ by at most 5 minutes,
   - sign-in with the user name or `user@<DOMAIN_FQDN>`.
 
   SAMAUDIT writes the Kerberos settings itself (AES only, no DNS search for KDCs). The ticket only lives in memory and is deleted after the sign-in or after the scan. If the DC refuses a password, SAMAUDIT does not try it with NTLM as well (it would count twice towards the account lockout). If Kerberos does not work, the sign-in page and **Connection** name the reason (e.g. clock, port 88, DC listed by IP).
-- **NTLM** (`LDAP_NTLM=true`, last resort only): encrypted too, but the DC is not authenticated – someone in between could capture the sign-in and try to crack it offline. Never for a DC that already had a certificate, after a certificate error, or once Kerberos has worked with that DC (blocking port 88 must not force NTLM).
+- **NTLM** (`LDAP_NTLM=true`, last resort only): encrypted too, but the DC is not authenticated – someone in between could capture the sign-in and try to crack it offline. Never for a DC that already had a certificate, after a certificate error, or once Kerberos has worked with that DC (blocking port 88 must not force NTLM; SAMAUDIT keeps this in its database, so it also holds after a restart or update). If Kerberos fails once, SAMAUDIT uses NTLM directly for 10 minutes instead of waiting each time.
 - **LDAPS remains the simplest:** give the DC a certificate – even without a CA. On the DC in an admin PowerShell:
   ```powershell
   New-SelfSignedCertificate -DnsName "dc1.firma.local","firma.local" -CertStoreLocation Cert:\LocalMachine\My `
@@ -221,7 +221,7 @@ The group name can be changed with `ALLOWED_GROUPS` (e.g. `SAMAUDIT-Users`).
 
 | Check | Result |
 |---|---|
-| Account is in a privileged group (including nested): Domain, Enterprise, Schema Admins, Administrators, Account/Server/Print/Backup Operators, Group Policy Creator Owners, (Enterprise) Key Admins, DnsAdmins, Domain Controllers – or is the built-in Administrator account | **rejected** |
+| Account is in a privileged group (including nested): Domain, Enterprise, Schema Admins, Administrators, Account/Server/Print/Backup Operators, Group Policy Creator Owners, (Enterprise) Key Admins, DnsAdmins, Domain Controllers, Read-only Domain Controllers – or is the built-in Administrator account | **rejected** |
 | Account is in `ALLOWED_GROUPS` | signed in |
 | otherwise | rejected |
 
@@ -405,7 +405,7 @@ All values are set in `.env` (format `NAME=value`, annotated template: `.env.exa
 1. determine new versions, **only within the base**: newest Python 3.13 release on Debian 13, all Debian packages as of that day (including those of the base image), every Python package within its major version – before 1.0 within its minor version. Calendar versions (tzdata, certifi) have no limit.
 2. Nothing changed: stop, nothing is published.
 3. build without cache, remove pip and apt, tests inside the finished image, Trivy scan.
-4. Only if everything passed: build the image, check exactly that image and publish it as `<version>-s<n>` and `latest`, add an entry with the changed packages to [CHANGELOG-SECURITY.md](CHANGELOG-SECURITY.md) and a short entry under **News** in the program, git tag and GitHub release. The counter `n` starts at 1 again with every new program version (`1.9.7-s1`, `1.9.7-s2`, … `1.9.8-s1`).
+4. Only if everything passed: build the image, check exactly that image and publish it as `<version>-s<n>` and `latest`, add an entry with the changed packages to [CHANGELOG-SECURITY.md](CHANGELOG-SECURITY.md) and a short entry under **What's new** in the program, git tag and GitHub release. The counter `n` starts at 1 again with every new program version (`1.9.7-s1`, `1.9.7-s2`, … `1.9.8-s1`).
 
 **Trivy** is downloaded as a fixed version with a verified SHA-256 checksum (no Trivy GitHub Action – its tags were compromised in March 2026, CVE-2026-33634). Only **CRITICAL/HIGH findings with an available fix** stop a release; everything else is listed in the report (summary and artifact `trivy-report`). **Temporary exception:** a finding of that kind that became known only recently – HIGH up to 14 days, CRITICAL up to 7 days after its publication – does not block yet, because the fix often reaches Debian or our pinned package state only days later. It is shown as a warning with its end date; afterwards it blocks again and the daily check turns red. Findings without a publication date and a failed scan never get an exception. The security update first tries the newest packages for a finding and uses the exception only after that. Deliberately accepted findings are listed in `.trivyignore`, each with a reason and an expiry date (`CVE-… exp:YYYY-MM-DD  # reason`); after that date Trivy reports them again.
 

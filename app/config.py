@@ -164,8 +164,10 @@ class Settings:
             problems.append("DC_HOSTS is not set.")
         if not self.allowed_groups:
             problems.append("ALLOWED_GROUPS is empty – nobody can sign in.")
-        if not (self.ldap_ssl or self.ldap_starttls or self.ldap_allow_plain):
-            problems.append("Neither LDAP_SSL nor LDAP_STARTTLS is enabled – passwords would be sent in plain text.")
+        if not (self.ldap_ssl or self.ldap_starttls or self.ldap_allow_plain or self.ldap_kerberos or self.ldap_ntlm):
+            # with LDAP_KERBEROS/LDAP_NTLM port 389 is encrypted ("sign and seal") – that is no plain text
+            problems.append("Neither LDAP_SSL, LDAP_STARTTLS nor LDAP_KERBEROS/LDAP_NTLM is enabled – no way to sign in "
+                            "without sending the password in plain text.")
         if self.ldap_cert_mode == "verify" and self.ldap_ca_file and not os.path.isfile(self.ldap_ca_file):
             problems.append(f"LDAP_CA_FILE {self.ldap_ca_file} not found – only the system certificate store is used.")
         return problems
