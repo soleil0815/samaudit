@@ -1,7 +1,38 @@
 {% extends "base.html" %}
 {# SPDX-License-Identifier: AGPL-3.0-or-later #}
 {% block content %}
-<div class="page-head"><div><h1>{{ t('nav_settings', lang) }}</h1><p>{{ t('pins_intro', lang) }}</p></div></div>
+<div class="page-head"><div><h1>{{ t('nav_settings', lang) }}</h1><p>{{ t('conn_intro', lang) }}</p></div></div>
+
+<section class="section" id="test">
+  <h2>{{ t('ct_title', lang) }}</h2>
+  <div class="panel panel-pad">
+    <p class="muted u-m0">{{ t('ct_intro', lang) }}</p>
+    <div class="ct-actions">
+      <form method="post" action="/connection/test#test">
+        <input type="hidden" name="csrf" value="{{ sess.csrf }}">
+        <button class="btn btn-primary" type="submit" data-busy="{{ t('ct_running', lang) }}">{{ t('ct_button', lang) }}</button>
+      </form>
+      <a class="btn btn-ghost" href="/audit/diag">{{ t('diag_btn', lang) }}</a>
+      <a class="btn btn-ghost" href="/help#{{ 'fehlersuche' if lang == 'de' else 'troubleshooting' }}">{{ t('ct_help', lang) }}</a>
+    </div>
+    {% if test_busy %}<div class="alert warn u-mt12" role="status">{{ t('ct_busy', lang) }}</div>{% endif %}
+    {% if test %}
+    <div class="alert {{ 'ok' if test_state == 'ok' else ('warn' if test_state == 'warn' else '') }} u-mt12" role="status">{{ t('ct_result_' ~ test_state, lang) }}</div>
+    {% for r in test %}
+    <h3 class="u-mt18">{{ r.host }}</h3>
+    <div class="table-wrap"><table class="ct-table">
+      <thead><tr><th>{{ t('ct_check', lang) }}</th><th>{{ t('ct_state', lang) }}</th><th>{{ t('ct_value', lang) }}</th><th>{{ t('ct_what_to_do', lang) }}</th></tr></thead>
+      <tbody>{% for i in r['items'] %}
+        <tr><td>{{ t(i.key, lang) }}</td>
+          <td><span class="ct ct-{{ i.state }}">{{ t('ct_state_' ~ i.state, lang) }}</span></td>
+          <td class="mono wrap">{{ t('ct_port_' ~ i.value, lang) if i.key.startswith('ct_port_') else i.value }}</td>
+          <td class="small wrap">{{ t(i.hint, lang) if i.hint else '' }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% endfor %}
+    {% endif %}
+  </div>
+</section>
 
 <section class="panel panel-pad">
   <dl class="facts wide">
@@ -67,6 +98,7 @@
 
 <section class="section" id="pins">
   <h2>{{ t('pins_title', lang) }}</h2>
+  <p class="muted">{{ t('pins_intro', lang) }}</p>
   {% if ldap_mode %}<p class="{{ 'warn-text' if ldap_mode in ('ntlm', 'plain', 'ldaps_unchecked', 'starttls_unchecked') else 'muted' }}">{{ t('ldap_mode_title', lang) }}: {{ t('ldap_mode_' ~ ldap_mode, lang) }}</p>{% endif %}
   {% if kerberos_reason and ldap_mode in ('ntlm', '') %}<p class="small"><b>{{ t('kerberos_reason_title', lang) }}:</b> {{ t('kerberos_reason_' ~ kerberos_reason, lang) }}</p>{% endif %}
   {% if pending %}

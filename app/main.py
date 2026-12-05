@@ -26,7 +26,7 @@ from . import auth, datastate, db, scanner
 from .charts import hbars, level_class, login_dial, seal, trend
 from .config import settings
 from .adutil import LOCAL_TZ
-from .i18n import T, audit_text, code, code_text, level_key, t, tv
+from .i18n import T, audit_text, code, code_text, level_key, ops, t, tv
 from .rules import CATEGORIES, RULE_ALIASES, RULES, SEVERITIES, canonical_id
 from .version import APP_NAME, DONATE_URL, IMAGE_VERSION, SOURCE_URL, VERSION
 
@@ -40,7 +40,7 @@ RULE_BY_ID = {r.id: r for r in RULES}
 RULE_BY_ID.update({old: RULE_BY_ID[new] for old, new in RULE_ALIASES.items()})
 
 templates = Jinja2Templates(directory=os.path.join(BASE, "templates"))
-templates.env.globals.update(t=t, tv=tv, audit_text=audit_text, code_text=code_text, settings=settings, CATEGORIES=CATEGORIES, SEVERITIES=SEVERITIES,
+templates.env.globals.update(t=t, tv=tv, audit_text=audit_text, code_text=code_text, ops=ops, settings=settings, CATEGORIES=CATEGORIES, SEVERITIES=SEVERITIES,
                              level_class=level_class, level_key=level_key, seal=seal,
                              login_dial=login_dial, APP_NAME=APP_NAME, VERSION=VERSION,
                              IMAGE_VERSION=IMAGE_VERSION, SOURCE_URL=SOURCE_URL, DONATE_URL=DONATE_URL,
@@ -584,12 +584,29 @@ async def connection_page(request: Request):
     return _connection(request, cert_msg=msg if msg in ("cert_uploaded", "cert_removed") else None)
 
 
-def _connection(request: Request, cert_msg: str | None = None, cert_err: str | None = None, status: int = 200):
-    from . import pins, webcert
+def _connection(request: Request, cert_msg: str | None = None, cert_err: str | None = None, status: int = 200,
+                test: list | None = None, test_busy: bool = False):
+    from . import conntest, pins, webcert
     return render(request, "connection.html", {"pins": db.list_pins(), "webcert": webcert.INFO,
                                                "pending": pins.pending(), "ldap_mode": db.get_kv("ldap_mode") or "",
                                                "kerberos_reason": db.get_kv("kerberos_reason") or "",
-                                               "cert_msg": cert_msg, "cert_err": cert_err}, status=status)
+                                               "cert_msg": cert_msg, "cert_err": cert_err, "test": test,
+                                               "test_state": conntest.summary(test) if test else "",
+                                               "test_busy": test_busy}, status=status)
+
+
+@require
+async def connection_test(request: Request):
+    """"Test connection": DNS, ports, certificate and clock of every DC – read only, no password is sent."""
+    from . import conntest
+    form = await form_of(request)
+    if not await check_csrf(request, form):
+        return _connection(request, cert_err=t("err_csrf", lang_of(request)), status=400)
+    results = await run_in_threadpool(conntest.run)
+    if results is None:
+        return _connection(request, test_busy=True)
+    db.audit("act_conn_test", request.state.sess.user, client_ip(request), conntest.summary(results))
+    return _connection(request, test=results)
 
 
 @require
@@ -753,6 +770,7 @@ routes = [
     Route("/news/seen", news_seen),
     Route("/update/seen", update_seen),
     Route("/connection/approve", pin_approve, methods=["POST"]),
+    Route("/connection/test", connection_test, methods=["POST"]),
     Route("/connection/reset", pin_reset, methods=["POST"]),
     Route("/connection/cert", cert_upload, methods=["POST"]),
     Route("/connection/cert/remove", cert_remove, methods=["POST"]),

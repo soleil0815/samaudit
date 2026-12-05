@@ -449,6 +449,57 @@ class SignInFlow(Base):
         self.assertIn("Seite gibt es nicht", r["text"])
 
 
+class ConnectionTest(Base):
+    def test_demo_results_on_the_connection_page(self):
+        settings.demo_mode = True
+        s = _session()
+        before = _audit_rows("act_conn_test")
+        bad = _post("/connection/test", {"csrf": "wrong"}, f"samaudit_sid={s.sid}")
+        self.assertEqual(bad["status"], 400)
+        self.assertEqual(_audit_rows("act_conn_test"), before)
+        r = _post("/connection/test", {"csrf": s.csrf}, f"samaudit_sid={s.sid}")
+        self.assertEqual(r["status"], 200)
+        self.assertEqual(_audit_rows("act_conn_test"), before + 1)
+
+    def test_one_dc_states_and_hints(self):
+        import socket as _s
+
+        from app import conntest
+        with mock.patch.object(_s, "getaddrinfo", return_value=[(2, 1, 6, "", ("10.0.10.10", 0))]), \
+             mock.patch.object(conntest, "_port", side_effect=lambda a, p: "refused" if p in (636, 88) else "ok"), \
+             mock.patch.object(conntest, "_clock", return_value=conntest._item("ct_clock", "ok", "3 s")), \
+             mock.patch.multiple(settings, ldap_kerberos=True, smb_checks=True):
+            r = conntest._one("dc01.firma.local")
+        by = {i["key"]: i for i in r["items"]}
+        self.assertEqual(by["ct_port_636"]["state"], "warn")
+        self.assertEqual(by["ct_port_88"]["hint"], "ct_hint_88")
+        self.assertEqual(by["ct_port_445"]["state"], "ok")
+        self.assertNotIn("ct_cert", by, "no certificate check without port 636")
+        self.assertEqual(conntest.summary([r]), "warn")
+        with mock.patch.object(_s, "getaddrinfo", side_effect=OSError("no name")):
+            r = conntest._one("dc09.firma.local")
+        self.assertEqual([(i["key"], i["state"]) for i in r["items"]], [("ct_dns", "fail")])
+
+    def test_changed_certificate_is_a_problem_and_nothing_is_pinned(self):
+        from app import conntest, pins
+        from tests.test_dc_approval_ntlm import self_signed
+        db.delete_pins()
+        pins.check("dc01.firma.local", [self_signed("dc01.firma.local")])
+        other = self_signed("dc01.firma.local")
+        with mock.patch("ssl.SSLContext.wrap_socket"), mock.patch("socket.create_connection"), \
+             mock.patch.object(pins, "peer_chain", return_value=[other]), mock.patch.object(settings, "ldap_cert_mode", "auto"):
+            item = conntest._certificate("dc01.firma.local", "10.0.10.10", "dc01.firma.local")
+        self.assertEqual((item["state"], item["hint"]), ("fail", "ct_hint_cert_changed"))
+        self.assertEqual(len(db.list_pins()), 1, "the test never pins or replaces")
+
+    def test_server_commands_are_folded_away(self):
+        from app.i18n import ops, t
+        html = str(ops(t("err_cert_changed", "en"), "en"))
+        self.assertIn("<details", html)
+        self.assertIn("docker exec samaudit python -m app.pins reset", html)
+        self.assertEqual(str(ops("<b>x</b>", "de")), "&lt;b&gt;x&lt;/b&gt;")
+
+
 class SupplyChain(unittest.TestCase):
     def test_new_files_for_an_unchanged_version_are_reported(self):
         sys.path.insert(0, str(ROOT / "tools"))

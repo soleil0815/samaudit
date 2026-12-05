@@ -123,6 +123,79 @@ T: dict[str, dict[str, str]] = {
     # Scan error codes (scans.error)
     "err_domain_unreadable": {"de": "Das Domänenobjekt konnte nicht gelesen werden.", "en": "The domain object could not be read."},
     "err_aborted_restart": {"de": "Abgebrochen (Neustart)", "en": "Aborted (restart)"},
+    # Connection page: intro and "Test connection" (app/conntest.py)
+    "compose_short": {"de": "Die Installation nutzt eine veraltete docker-compose.yml – bitte den Betreiber informieren.",
+                      "en": "This installation uses an outdated docker-compose.yml – please tell the operator."},
+    "conn_intro": {"de": "Wie SAMAUDIT mit der Domäne verbunden ist, ob die Verbindung funktioniert, welche DC-Zertifikate es "
+                         "kennt und welches Zertifikat diese Weboberfläche nutzt.",
+                   "en": "How SAMAUDIT is connected to the domain, whether the connection works, which DC certificates it "
+                         "knows and which certificate this web interface uses."},
+    "ct_title": {"de": "Fehlersuche", "en": "Troubleshooting"},
+    "ct_intro": {"de": "„Verbindung testen“ prüft für jeden DC aus DC_HOSTS: Namensauflösung, die Ports, das Zertifikat und die "
+                       "Uhrzeit. Es wird kein Kennwort gesendet und nichts geändert. Das Diagnosepaket (ohne Namen und "
+                       "Adressen) hilft, wenn Sie Unterstützung brauchen.",
+                 "en": "“Test connection” checks every DC from DC_HOSTS: name resolution, the ports, the certificate and "
+                       "the clock. No password is sent and nothing is changed. The diagnostics package (without names "
+                       "and addresses) helps when you need support."},
+    "ct_button": {"de": "Verbindung testen", "en": "Test connection"},
+    "ct_running": {"de": "Wird getestet …", "en": "Testing …"},
+    "ct_help": {"de": "Hilfe zur Fehlersuche", "en": "Troubleshooting help"},
+    "ct_busy": {"de": "Ein Test läuft gerade schon – bitte gleich noch einmal versuchen.",
+                "en": "A test is already running – please try again in a moment."},
+    "ct_result_ok": {"de": "Alles in Ordnung.", "en": "Everything is fine."},
+    "ct_result_warn": {"de": "Grundsätzlich erreichbar, aber mit Hinweisen (siehe unten).",
+                       "en": "Reachable in principle, but with notes (see below)."},
+    "ct_result_fail": {"de": "Es gibt ein Problem – die Spalte „Was tun?“ sagt, wo.",
+                       "en": "There is a problem – the column “What to do” says where."},
+    "ct_check": {"de": "Prüfung", "en": "Check"},
+    "ct_state": {"de": "Ergebnis", "en": "Result"},
+    "ct_value": {"de": "Wert", "en": "Value"},
+    "ct_what_to_do": {"de": "Was tun?", "en": "What to do"},
+    "ct_state_ok": {"de": "OK", "en": "OK"},
+    "ct_state_warn": {"de": "Hinweis", "en": "Note"},
+    "ct_state_fail": {"de": "Problem", "en": "Problem"},
+    "ct_state_info": {"de": "Info", "en": "Info"},
+    "ct_dns": {"de": "Name → Adresse", "en": "Name → address"},
+    "ct_port_636": {"de": "Port 636 (LDAPS)", "en": "Port 636 (LDAPS)"},
+    "ct_port_389": {"de": "Port 389 (LDAP/StartTLS)", "en": "Port 389 (LDAP/StartTLS)"},
+    "ct_port_88": {"de": "Port 88 (Kerberos)", "en": "Port 88 (Kerberos)"},
+    "ct_port_445": {"de": "Port 445 (SMB/SYSVOL)", "en": "Port 445 (SMB/SYSVOL)"},
+    "ct_port_ok": {"de": "erreichbar", "en": "reachable"},
+    "ct_port_timeout": {"de": "keine Antwort", "en": "no answer"},
+    "ct_port_refused": {"de": "abgelehnt", "en": "refused"},
+    "ct_port_error": {"de": "nicht erreichbar", "en": "not reachable"},
+    "ct_cert": {"de": "Zertifikat (Tage gültig)", "en": "Certificate (days valid)"},
+    "ct_clock": {"de": "Uhrzeit-Abweichung", "en": "Clock difference"},
+    "ct_kerberos_name": {"de": "Kerberos", "en": "Kerberos"},
+    "ct_hint_dns": {"de": "Der Name lässt sich im Container nicht auflösen. DNS des Docker-Hosts prüfen oder in der "
+                          "docker-compose.override.yml „dns:“ bzw. „extra_hosts:“ setzen (Handbuch).",
+                    "en": "The name does not resolve inside the container. Check the Docker host's DNS or set “dns:” or "
+                          "“extra_hosts:” in docker-compose.override.yml (manual)."},
+    "ct_hint_636": {"de": "Kein LDAPS – der DC hat vermutlich kein Zertifikat. SAMAUDIT nimmt dann StartTLS oder Kerberos; "
+                          "am sichersten ist ein Zertifikat für den DC (README „DC ohne Zertifikat“). Oder eine Firewall sperrt.",
+                    "en": "No LDAPS – the DC probably has no certificate. SAMAUDIT then uses StartTLS or Kerberos; a "
+                          "certificate for the DC is safest (README “DC without a certificate”). Or a firewall blocks it."},
+    "ct_hint_389": {"de": "Port 389 ist zu – ohne LDAPS ist dann keine Anmeldung möglich. Firewall zwischen Docker-Host und DC prüfen.",
+                    "en": "Port 389 is closed – without LDAPS no sign-in is possible then. Check the firewall between the Docker host and the DC."},
+    "ct_hint_88": {"de": "Kerberos nicht erreichbar: Anmeldung ohne Zertifikat und SYSVOL per Kerberos gehen dann nicht. Firewall prüfen.",
+                   "en": "Kerberos not reachable: sign-in without a certificate and SYSVOL via Kerberos do not work then. Check the firewall."},
+    "ct_hint_445": {"de": "SMB gesperrt: Die SYSVOL-Prüfungen (Gruppenrichtlinien) werden „nicht prüfbar“. Firewall prüfen.",
+                    "en": "SMB blocked: the SYSVOL checks (group policies) become “not checkable”. Check the firewall."},
+    "ct_hint_no_tls": {"de": "Auf Port 636 kommt keine TLS-Verbindung zustande (kein Zertifikat am DC?).",
+                       "en": "No TLS connection on port 636 (no certificate on the DC?)."},
+    "ct_hint_cert_unreadable": {"de": "Das Zertifikat ist nicht lesbar.", "en": "The certificate cannot be read."},
+    "ct_hint_cert_new": {"de": "Noch nicht gemerkt – SAMAUDIT merkt es sich bei der nächsten Anmeldung.",
+                         "en": "Not pinned yet – SAMAUDIT pins it at the next sign-in."},
+    "ct_hint_cert_changed": {"de": "Passt NICHT zum gemerkten Zertifikat: möglicher Angriff oder gewollter Wechsel. Wenn gewollt, "
+                                   "setzt der Betreiber das gemerkte Zertifikat zurück (unten, „Vertrauenswürdige DC-Zertifikate“).",
+                             "en": "Does NOT match the pinned certificate: possible attack or a planned change. If planned, the "
+                                   "operator resets the pinned certificate (below, “Trusted DC certificates”)."},
+    "ct_hint_cert_expired": {"de": "Das Zertifikat des DCs ist abgelaufen – am DC erneuern.",
+                             "en": "The DC's certificate has expired – renew it on the DC."},
+    "ct_hint_cert_soon": {"de": "Läuft bald ab – rechtzeitig am DC erneuern.", "en": "Expires soon – renew it on the DC in time."},
+    "ct_hint_clock_unknown": {"de": "Die Uhrzeit des DCs war nicht lesbar.", "en": "The DC's clock could not be read."},
+    "ct_hint_clock_skew": {"de": "Mehr als 5 Minuten Abweichung – Kerberos scheitert dann. Zeitsynchronisation (NTP) von Docker-Host und DC prüfen.",
+                           "en": "More than 5 minutes apart – Kerberos fails then. Check the time synchronisation (NTP) of the Docker host and the DC."},
     # activity log details ("@key|args", see code() / audit_text())
     "audit_cert_valid_until": {"de": "{0}, gültig bis {1}", "en": "{0}, valid until {1}"},
     "audit_no_server_cert": {"de": "{0}: kein Serverzertifikat ({1})", "en": "{0}: not a server certificate ({1})"},
@@ -399,6 +472,7 @@ T: dict[str, dict[str, str]] = {
     "act_cert_pinned": {"de": "DC-Zertifikat gemerkt", "en": "DC certificate pinned"},
     "act_cert_pending": {"de": "Neuer DC wartet auf Freigabe", "en": "New DC waits for approval"},
     "act_cert_approved": {"de": "Neuer DC freigegeben", "en": "New DC approved"},
+    "act_conn_test": {"de": "Verbindung getestet", "en": "Connection tested"},
     "act_cert_discarded": {"de": "Wartender DC verworfen", "en": "Waiting DC discarded"},
     "act_cert_mismatch": {"de": "DC-Zertifikat geändert!", "en": "DC certificate changed!"},
     "act_pin_reset": {"de": "Gemerktes Zertifikat zurückgesetzt", "en": "Pinned certificate reset"},
@@ -596,6 +670,19 @@ def code_text(code: str | None, lang: str = "de") -> str:
     for de, en in _CODE_EN:
         code = code.replace(de, en)
     return code
+
+
+def ops(text: str, lang: str = "de"):
+    """A message for auditors with a server command at the end ("… docker exec …"): the command goes into a
+    collapsed "for the operator" part, so the message itself stays short and readable."""
+    from markupsafe import Markup, escape
+    i = text.find("docker ")
+    if i < 0:
+        return escape(text)
+    head = text[:i].rstrip().rstrip(":")
+    label = "Für den Betreiber (auf dem Server)" if lang == "de" else "For the operator (on the server)"
+    return Markup('{}<details class="ops"><summary>{}</summary><code>{}</code></details>').format(
+        head, label, text[i:])
 
 
 def tv(value, lang: str = "de") -> str:

@@ -72,6 +72,7 @@ All 118 checks with ID, area, severity and description. IDs start with `STL-` (s
 
 ### Connection
 
+- **Troubleshooting – Test connection:** checks every DC from `DC_HOSTS`: name resolution, ports 636/389/88/445, the certificate (does it match the pinned one? does it expire?) and the clock (Kerberos accepts at most 5 minutes difference). Every problem comes with what to do. No password is sent and nothing is changed. Next to it: the diagnostics package and this help.
 - **Domain and DCs:** domain name, detected type (Windows AD / Samba AD), domain controllers used, LDAPS mode.
 - **HTTPS certificate of the web interface:** shows the active certificate (source, issuer, expiry date, fingerprint) and warnings (expired, expiring soon, server name missing from the certificate).
   - **Upload your own certificate:** select a PFX file (e.g. exported from a Windows CA) with its password **or** certificate + private key → **Upload and activate**. It becomes active immediately, without a restart; reload the page afterwards. Before installing, SAMAUDIT checks that certificate and key match, that it is valid and that the key is strong enough (RSA at least 2048 bits).
@@ -263,6 +264,7 @@ SAMAUDIT sends no data to third parties, loads nothing from the internet (the op
 |---|---|
 | Container does not start, log: "START REFUSED: The database comes from SAMAUDIT …" | An older version runs on the database of a newer one – restore the backup named there (see above) or use the newer version again. |
 | Note "docker-compose.yml is outdated" | Get the current file (`sh update.sh` or `/app/dist/docker-compose.yml` from the image), own additions into `docker-compose.override.yml`, `docker compose up -d`. |
+| Unclear what is wrong | Page **Connection → Test connection**: shows name resolution, ports, certificate and clock per DC, each with a hint.
 | No DC reachable | DNS inside the container: add `dns`/`extra_hosts` in `docker-compose.override.yml` (see Installation), then `docker compose up -d`. |
 | Many checks "not checkable (SMB)" | Allow TCP 445 to the DCs or set `SMB_CHECKS=false`. |
 | View logs | `docker compose logs -f` |
