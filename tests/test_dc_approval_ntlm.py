@@ -30,6 +30,7 @@ def _ldap3_standin() -> dict:
     lib, core, exc = (types.ModuleType(n) for n in ("ldap3", "ldap3.core", "ldap3.core.exceptions"))
     exc.LDAPException = type("LDAPException", (Exception,), {})
     exc.LDAPSocketOpenError = type("LDAPSocketOpenError", (exc.LDAPException,), {})
+    exc.LDAPStartTLSError = type("LDAPStartTLSError", (exc.LDAPException,), {})
     lib.core, core.exceptions = core, exc
     return {"ldap3": lib, "ldap3.core": core, "ldap3.core.exceptions": exc}
 
@@ -159,13 +160,47 @@ class LdapWithoutCertificate(unittest.TestCase):
         self.assertIsInstance(err, ldapsrc.AuthError)
         self.assertNotIn("sasl", [c[0] for c in calls])
 
-    def test_never_ntlm_for_a_dc_that_had_a_certificate(self):
+    def test_never_port_389_for_a_dc_that_had_a_certificate(self):
+        # Audit 12/2026: without a keytab Kerberos does not prove the DC (an own KDC under the DC's name can issue
+        # the ticket for the password just typed), so a pinned DC is never used without TLS – neither Kerberos nor NTLM
         no_tls = ldapsrc.AuthError("tls_failed", "blocked")
-        _conn, calls = self._run({"": no_tls, "starttls": no_tls}, pinned=True)
-        self.assertEqual(calls[-1], ("sasl", False), "only Kerberos (the DC proves its identity), never NTLM")
+        err, calls = self._run({"": no_tls, "starttls": no_tls}, pinned=True)
+        self.assertIsInstance(err, ldapsrc.AuthError)
+        self.assertEqual(err.code, "tls_downgrade")
+        self.assertNotIn("sasl", [c[0] for c in calls])
         err, calls = self._run({"": no_tls, "starttls": no_tls}, pinned=True, kerberos=False)
         self.assertIsInstance(err, ldapsrc.AuthError)
         self.assertNotIn("sasl", [c[0] for c in calls])
+
+    def test_never_port_389_if_another_address_of_the_name_is_pinned(self):
+        # DC_HOSTS name with several DCs: pinned as "name [IP]"; a new (forged) address must not get NTLM/Kerberos
+        db.save_pin("dc1.firma.local [10.0.10.1]", "ab" * 32, "CN=dc1", "2030-01-01", False, b"x", "dc1.firma.local")
+        no_tls = ldapsrc.AuthError("tls_failed", "blocked")
+        err, calls = self._run({"": no_tls, "starttls": no_tls})
+        self.assertEqual(getattr(err, "code", None), "tls_downgrade")
+        self.assertNotIn("sasl", [c[0] for c in calls])
+
+    def test_never_port_389_with_ca_verification(self):
+        no_tls = ldapsrc.AuthError("tls_failed", "blocked")
+        with mock.patch.object(settings, "ldap_cert_mode", "verify"):
+            err, calls = self._run({"": no_tls, "starttls": no_tls})
+        self.assertEqual(getattr(err, "code", None), "tls_failed", "no claim about an earlier certificate")
+        self.assertNotIn("sasl", [c[0] for c in calls])
+
+    def test_refused_starttls_as_ldap3_raises_it(self):
+        # real ldap3 raises LDAPStartTLSError (not False) when the DC refuses StartTLS
+        if importlib.util.find_spec("ldap3") is None:
+            self.skipTest("ldap3 not installed")
+        from ldap3.core import exceptions as lexc
+        refused = lexc.LDAPStartTLSError("unavailable")
+        err, calls = self._run({"": ldapsrc.AuthError("tls_failed", "no TLS"), "starttls": refused}, pinned=True)
+        self.assertEqual(getattr(err, "code", None), "tls_downgrade")
+        self.assertNotIn("sasl", [c[0] for c in calls])
+
+    def test_dc_down_keeps_the_more_telling_error(self):
+        down = ldapsrc.AuthError("dc_unreachable", "x")
+        err, _calls = self._run({"": down, "starttls": down}, pinned=True)
+        self.assertEqual(err.code, "dc_unreachable")
 
     def test_never_ntlm_after_a_certificate_error_or_mismatch(self):
         err, calls = self._run({"": ldapsrc.AuthError("cert_changed", "x")})

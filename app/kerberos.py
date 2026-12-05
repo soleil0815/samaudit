@@ -2,8 +2,9 @@
 # Copyright (C) 2026 Die SAMAUDIT-Autoren
 """Kerberos for LDAP (port 389, encrypted – see ldapseal) and for SMB (SYSVOL).
 
-Kerberos is preferred over NTLM: the DC proves its identity, the traffic is encrypted with AES, and it also works
-in domains in which NTLM is switched off. It needs:
+Kerberos is preferred over NTLM: the traffic is encrypted with AES, and it also works in domains in which NTLM is
+switched off. Without a keytab it does not prove the DC to SAMAUDIT (an own KDC could issue the ticket for the
+password just typed) – so it is never used for a DC that already proved itself with a certificate (ldapsrc). It needs:
 - the DC's DNS name in DC_HOSTS (the ticket is issued for ldap/<that name>). With an IP address there is no
   Kerberos: the name must come from the configuration – a name read from the network (RootDSE) could be chosen by
   an attacker, who would then get a ticket for a service whose key they hold.

@@ -69,8 +69,9 @@ class Settings:
         nd = os.environ.get("PIN_NEW_DC", "").strip().lower()
         self.pin_new_dc = nd if nd in ("approve", "auto") else "approve"
         # Windows DCs without a certificate: port 389, encrypted after the bind ("sign and seal"), when neither
-        # LDAPS nor StartTLS works. Kerberos (default on): the DC proves its identity – needs the DC's DNS name in
-        # DC_HOSTS, port 88 and the right time. Also used for SMB (SYSVOL) when possible.
+        # LDAPS nor StartTLS works. Kerberos (default on): encrypted, but without a keytab it does not prove the DC,
+        # so never for a DC that already proved itself with a certificate – needs the DC's DNS name in DC_HOSTS,
+        # port 88 and the right time. Also used for SMB (SYSVOL) when possible.
         self.ldap_kerberos = _bool("LDAP_KERBEROS", True)
         # NTLM as the last resort: encrypted too, but the DC is not authenticated – therefore only when switched on,
         # never for a DC that already had a pinned certificate and never after Kerberos worked with that DC.
@@ -164,8 +165,10 @@ class Settings:
             problems.append("DC_HOSTS is not set.")
         if not self.allowed_groups:
             problems.append("ALLOWED_GROUPS is empty – nobody can sign in.")
-        if not (self.ldap_ssl or self.ldap_starttls or self.ldap_allow_plain):
-            problems.append("Neither LDAP_SSL nor LDAP_STARTTLS is enabled – passwords would be sent in plain text.")
+        if not (self.ldap_ssl or self.ldap_starttls or self.ldap_allow_plain or self.ldap_kerberos or self.ldap_ntlm):
+            # with LDAP_KERBEROS/LDAP_NTLM port 389 is encrypted ("sign and seal") – that is no plain text
+            problems.append("Neither LDAP_SSL, LDAP_STARTTLS nor LDAP_KERBEROS/LDAP_NTLM is enabled – no way to sign in "
+                            "without sending the password in plain text.")
         if self.ldap_cert_mode == "verify" and self.ldap_ca_file and not os.path.isfile(self.ldap_ca_file):
             problems.append(f"LDAP_CA_FILE {self.ldap_ca_file} not found – only the system certificate store is used.")
         return problems

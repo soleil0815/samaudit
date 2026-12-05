@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Die SAMAUDIT-Autoren
+"""Code audit 12/2026: confirmed findings, each test fails on the previous version.
+(The sign-in tests for port 389 after a certificate are in test_dc_approval_ntlm.py.)"""
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+os.environ.setdefault("DATA_DIR", tempfile.mkdtemp(prefix="samaudit-ca2612-"))
+
+from app import auth, charts, db, diag, ldapseal, pins  # noqa: E402
+from app.config import settings  # noqa: E402
+from tests.test_code_audit_2611 import _audit_rows, _post  # noqa: E402
+from tests.test_dc_approval_ntlm import self_signed  # noqa: E402
+
+
+def _get(path: str, cookie: str = "", query: str = "") -> dict:
+    from app.main import app
+    out: dict = {"headers": {}, "body": b""}
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(msg):
+        if msg["type"] == "http.response.start":
+            out["status"] = msg["status"]
+            out["headers"] = {k.decode().lower(): v.decode() for k, v in msg.get("headers", [])}
+        elif msg["type"] == "http.response.body":
+            out["body"] += msg.get("body", b"")
+
+    headers = [(b"host", b"samaudit.firma.local")]
+    if cookie:
+        headers.append((b"cookie", cookie.encode()))
+    scope = {"type": "http", "method": "GET", "path": path, "raw_path": path.encode(), "query_string": query.encode(),
+             "headers": headers, "client": ("203.0.113.7", 50000), "server": ("127.0.0.1", 9400), "scheme": "http",
+             "http_version": "1.1", "root_path": ""}
+    asyncio.run(app(scope, receive, send))
+    out["text"] = out["body"].decode("utf-8", "replace")
+    return out
+
+
+def _session():
+    return auth.create("mmuster", "Max Mustermann", "mmuster@firma.local", "mmuster@firma.local",
+                       ["SAMAUDIT-Users"], "x", "127.0.0.1")
+
+
+SCORES = {"global": 50, "stale": 50, "privileged": 50, "trusts": 50, "anomalies": 50}
+
+
+def _finding(rule: str, state: str) -> dict:
+    return {"rule_id": rule, "category": "trusts", "state": state, "severity": "high" if state == "fail" else None,
+            "points": 10 if state == "fail" else 0, "count": 1 if state == "fail" else 0, "items": []}
+
+
+def _scan(states: dict, domain: str = "firma.local", demo: bool = False, overview: dict | None = None) -> int:
+    sid = db.create_scan(domain, "windows", "t", demo)
+    base = {"fqdn": domain, "users": {"enabled": 1}, "computers": {"enabled": 1}, "dcs": [], "admins": 0}
+    db.finish_scan(sid, SCORES, {**base, **(overview or {})}, [_finding(r, s) for r, s in states.items()], 1.0, domain)
+    return sid
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        db.init()
+        with db.conn() as c:
+            c.execute("DELETE FROM findings")
+            c.execute("DELETE FROM scans")
+        self._saved = (settings.demo_mode, settings.tls_enabled)
+        settings.demo_mode, settings.tls_enabled = False, False
+
+    def tearDown(self):
+        settings.demo_mode, settings.tls_enabled = self._saved
+
+
+class ResolvedAndNew(Base):
+    """Logic: a finding that could not be checked is not "resolved", and is not "new" when it comes back."""
+
+    def test_not_checkable_is_not_resolved_and_not_new_afterwards(self):
+        from app.main import report_data
+        _scan({"TRS-01": "fail"})
+        s2 = _scan({"TRS-01": "na"})
+        s3 = _scan({"TRS-01": "fail"})
+        self.assertEqual([r.id for r in report_data(s2)["resolved"]], [])
+        self.assertFalse([f for f in report_data(s3)["fails"] if f["new"]])
+
+    def test_really_resolved_and_really_new(self):
+        from app.main import report_data
+        _scan({"TRS-01": "fail", "TRS-02": "pass"})
+        s2 = _scan({"TRS-01": "pass", "TRS-02": "fail"})
+        d = report_data(s2)
+        self.assertEqual([r.id for r in d["resolved"]], ["TRS-01"])
+        self.assertEqual([f["rule_id"] for f in d["fails"] if f["new"]], ["TRS-02"])
+
+    def test_demo_scans_and_other_domains_are_no_basis(self):
+        from app.main import report_data
+        _scan({"TRS-01": "fail"}, demo=True)
+        _scan({"TRS-01": "fail"}, domain="andere.local")
+        s3 = _scan({"TRS-01": "pass"})
+        d = report_data(s3)
+        self.assertFalse(d["has_prev"])
+        self.assertEqual(d["resolved"], [])
+
+
+class TrendLabels(unittest.TestCase):
+    def test_english_axis_shows_month_and_day(self):
+        svg = charts.trend([("2026-11-05", 40, 1), ("2026-12-05", 60, 2)], "en")
+        self.assertIn(">11-05<", svg)
+        self.assertNotIn(">2026-<", svg)
+        self.assertIn(">05.12<", charts.trend([("05.11.2026", 40, 1), ("05.12.2026", 60, 2)], "de"))
+
+
+class TrendOnlySameDomain(Base):
+    def test_dashboard_trend_ignores_demo_scans(self):
+        _scan({"TRS-01": "fail"}, demo=True)
+        _scan({"TRS-01": "fail"})
+        _scan({"TRS-01": "fail"})
+        s = _session()
+        r = _get("/", f"samaudit_sid={s.sid}")
+        self.assertEqual(r["status"], 200)
+        self.assertEqual(r["text"].count('class="pt"'), 2)
+
+
+class WebFixes(Base):
+    def test_hidden_really_hides(self):
+        css = (ROOT / "app/static/app.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\[hidden\]\s*\{\s*display:\s*none\s*!important")
+
+    def test_narrow_grid_does_not_overflow(self):
+        css = (ROOT / "app/static/app.css").read_text(encoding="utf-8")
+        self.assertNotIn(".g-2 { grid-template-columns: 1fr; }", css)
+
+    def test_expired_token_on_scan_start_is_explained(self):
+        s = _session()
+        from app.i18n import t
+        r = _get("/", f"samaudit_sid={s.sid}", "e=csrf")
+        self.assertIn(t("err_csrf", "de"), r["text"])
+
+    def test_cross_origin_headers(self):
+        r = _get("/login")
+        self.assertEqual(r["headers"].get("cross-origin-opener-policy"), "same-origin")
+        self.assertEqual(r["headers"].get("cross-origin-resource-policy"), "same-origin")
+        self.assertEqual(r["headers"].get("cross-origin-embedder-policy"), "require-corp")
+
+
+class SysvolKerberosReason(Base):
+    def test_report_names_why_smb_used_ntlm(self):
+        from app import demo, scanner
+        from app.i18n import t
+        model = demo.build()
+        findings, scores = scanner.evaluate(model)
+        ov = scanner.build_overview(model)
+        ov["sysvol"] = {**(ov.get("sysvol") or {}), "auth": "ntlm", "kerberos_error": "skew"}
+        sid = db.create_scan("firma.local", "windows", "t", False)
+        db.finish_scan(sid, scores, ov, findings, 1.0, "firma.local")
+        s = _session()
+        r = _get(f"/report/{sid}", f"samaudit_sid={s.sid}")
+        self.assertEqual(r["status"], 200)
+        self.assertIn(t("kerberos_reason_skew", "de").split(" – ")[0], r["text"])
+
+
+class ConfigCheck(unittest.TestCase):
+    def test_kerberos_only_is_no_configuration_error(self):
+        with mock.patch.multiple(settings, demo_mode=False, ldap_ssl=False, ldap_starttls=False, ldap_allow_plain=False,
+                                 ldap_kerberos=True, ldap_ntlm=False):
+            self.assertFalse([p for p in settings.validate() if "plain text" in p])
+        with mock.patch.multiple(settings, demo_mode=False, ldap_ssl=False, ldap_starttls=False, ldap_allow_plain=False,
+                                 ldap_kerberos=False, ldap_ntlm=False):
+            self.assertTrue([p for p in settings.validate() if "plain text" in p])
+
+
+class Approval(Base):
+    def setUp(self):
+        super().setUp()
+        db.delete_pins()
+        db.set_kv("pins_pending", "{}")
+
+    def _waiting(self) -> str:
+        pins.check("samba.lan [10.0.1.1]", [self_signed("samba.lan")])
+        with self.assertRaises(pins.PinPending):
+            pins.check("samba.lan [10.0.1.2]", [self_signed("dc2.samba.lan")])
+        return pins.pending()["samba.lan [10.0.1.2]"]["fingerprint"]
+
+    def test_old_waiting_entry_never_replaces_a_pin(self):
+        fp = self._waiting()
+        db.save_pin("samba.lan [10.0.1.2]", "cd" * 32, "CN=dc2", "2030-01-01", False, b"x", "dc2.samba.lan")
+        self.assertFalse(pins.approve("samba.lan [10.0.1.2]", "t", fp))
+        self.assertEqual(db.get_pin("samba.lan [10.0.1.2]")["fingerprint"], "cd" * 32)
+        self.assertEqual(pins.pending(), {})
+
+    def test_web_approval_needs_the_fingerprint_and_discard_is_logged(self):
+        self._waiting()
+        s = _session()
+        ck = f"samaudit_sid={s.sid}"
+        from app import ldapsrc
+        with mock.patch.object(ldapsrc, "authenticate", return_value=mock.MagicMock()), \
+             mock.patch("app.main.recheck", new=mock.AsyncMock(return_value=None)):
+            _post("/connection/approve", {"csrf": s.csrf, "host": "samba.lan [10.0.1.2]"}, ck)
+            self.assertIsNone(db.get_pin("samba.lan [10.0.1.2]"))
+            before = _audit_rows("act_cert_discarded")
+            _post("/connection/approve", {"csrf": s.csrf, "host": "samba.lan [10.0.1.2]", "action": "discard"}, ck)
+        self.assertEqual(_audit_rows("act_cert_discarded"), before + 1)
+        self.assertEqual(pins.pending(), {})
+
+
+class KerberosSeenSurvivesRestart(Base):
+    def test_kept_in_the_database(self):
+        ldapseal.reset_state()
+        ldapseal.remember_seen(ldapseal.SEEN_LDAP, "DC01.firma.local")
+        self.assertIn("dc01.firma.local", db.get_kv(ldapseal.SEEN_LDAP))
+        # a new process only has the database
+        self.assertTrue(ldapseal.kerberos_seen("dc01.firma.local"))
+        self.assertIn("kerberos_dcs", diag.KV_POLICY)
+        self.assertEqual(diag.KV_POLICY["kerberos_dcs"], "sensitive")
+
+
+class KerberosSeenAfterRestartAndReset(Base):
+    def test_no_ntlm_after_restart_and_reset_forgets(self):
+        from app import kerberos as krb
+        ldapseal.reset_state()
+        db.set_kv(ldapseal.SEEN_LDAP, "dc01.firma.local")      # written by an earlier process
+        made = []
+        with mock.patch.object(krb, "new_ticket", side_effect=OSError("port 88 blocked")), \
+             mock.patch.object(krb, "destroy_ticket"), mock.patch.object(krb, "credential_error", return_value=None), \
+             mock.patch.object(ldapseal, "_client_context", side_effect=lambda *a: made.append(a)):
+            with self.assertRaises(ldapseal.SealError):
+                ldapseal._start("pw", "dc01.firma.local",
+                                {"principal": "anna@FIRMA.LOCAL", "target": "dc01.firma.local"}, "FIRMA\\anna")
+        self.assertEqual(made, [], "no NTLM context")
+        ldapseal.forget_seen("dc01.firma.local [10.0.10.1]")
+        self.assertFalse(ldapseal.kerberos_seen("dc01.firma.local"))
+
+
+class DiagOlderScanDc(Base):
+    def test_dc_of_an_older_scan_is_replaced(self):
+        _scan({"TRS-01": "fail"}, overview={"fqdn": "firma.local", "dc_host": "ad-alt.corp-intern.de",
+                                           "sysvol": {"status": "error",
+                                                      "error": "SMB Kerberos to ad-alt.corp-intern.de not possible"}})
+        _scan({"TRS-01": "fail"}, overview={"fqdn": "firma.local", "dc_host": "dc01.firma.local"})
+        pkg = diag.build(probe=False)
+        import json
+        self.assertNotIn("corp-intern", json.dumps(pkg))
+
+
+class TrustModeIsNotChecked(unittest.TestCase):
+    def test_trust_mode_is_not_shown_as_checked(self):
+        import types
+
+        from app import ldapsrc
+        from tests.test_dc_approval_ntlm import _ldap3_standin
+        conn = types.SimpleNamespace(socket=types.SimpleNamespace(getpeername=lambda: ("10.0.10.1", 636)))
+        db.init()
+        db.delete_pins()
+        with mock.patch.dict(sys.modules, _ldap3_standin()), \
+             mock.patch.object(ldapsrc, "_targets", lambda: [("dc1.firma.local", "dc1.firma.local", "dc1.firma.local")]), \
+             mock.patch.object(ldapsrc, "_connect", lambda *a, **k: conn), \
+             mock.patch.multiple(settings, ldap_cert_mode="trust", ldap_ssl=True, ldap_port=636):
+            c = ldapsrc.open_connection("u@firma.local", "pw")
+        self.assertEqual(c._samaudit_mode, "ldaps_unchecked")
+        from app.i18n import T
+        self.assertIn("ldap_mode_ldaps_unchecked", T)
+
+
+class CooldownVisible(unittest.TestCase):
+    def test_last_round_is_checked_and_fallback_is_annotated(self):
+        sh = (ROOT / "tools/update-locks.sh").read_text(encoding="utf-8")
+        self.assertIn("for round in 1 2 3 4", sh)
+        self.assertEqual(sh.count("::warning title=Cooldown::"), 2)
+
+
+class ZapRules(unittest.TestCase):
+    def test_rules_file_has_reasons(self):
+        prev = ""
+        for line in (ROOT / ".zap/rules.tsv").read_text(encoding="utf-8").splitlines():
+            if line and not line.startswith("#"):
+                rid, action, arg = line.split("\t")
+                self.assertTrue(rid.isdigit() and action in ("IGNORE", "OUTOFSCOPE"))
+                # IGNORE carries its reason, OUTOFSCOPE (only some URLs) has it in the comment line above
+                self.assertTrue(len(arg) > 20 if action == "IGNORE" else prev.startswith(f"# {rid} "))
+            prev = line
+
+
+if __name__ == "__main__":
+    unittest.main()

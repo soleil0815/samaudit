@@ -343,6 +343,7 @@ td.nowrap { white-space: nowrap; }
 .field input::placeholder { color: var(--ink-3); }
 .field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .login-card .btn { width: 100%; justify-content: center; height: 42px; margin-top: 6px; font-size: 15px; border-radius: 10px; }
+[hidden] { display: none !important; }   /* .alert etc. set display – "hidden" must still hide */
 .alert { display: block; border-radius: 12px; padding: 11px 14px; font-size: 13.5px; margin-bottom: 16px; color: var(--ink); background: rgba(255, 59, 48, .1); }
 .alert.ok { background: rgba(52, 199, 89, .14); }
 .alert.warn { background: rgba(255, 159, 10, .14); }
@@ -375,7 +376,7 @@ td.nowrap { white-space: nowrap; }
   .nav { flex-direction: row; flex-wrap: wrap; }
   .rail-foot { margin: 0; padding: 0; border-top: 0; flex-direction: row; align-items: center; flex-wrap: wrap; }
   main { padding: 22px 16px 48px; }
-  .g-2 { grid-template-columns: 1fr; }
+  .g-2 { grid-template-columns: minmax(0, 1fr); }
   .finding .fbody { grid-template-columns: 1fr; padding: 4px 16px 18px 16px; }
   .finding > summary { padding-right: 14px; gap: 12px; }
   .finding .pts { display: none; }

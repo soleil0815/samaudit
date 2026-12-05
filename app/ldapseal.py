@@ -118,24 +118,56 @@ def _client_context(user, password, hostname: str, protocol: str):
     return _spnego_class(protocol)(user, password, hostname=hostname, service="ldap", context_req=req)
 
 
-# Kerberos per DC name: worked once in this process (then never NTLM again – someone blocking port 88 must not be
-# able to force the weaker NTLM), or failed a moment ago (then NTLM for a while, without waiting and logging each
-# time – only when NTLM is allowed at all)
+# Kerberos per DC name: worked once (then never NTLM again – someone blocking port 88 must not be able to force the
+# weaker NTLM; kept in the database, so it also holds after a restart or update), or failed a moment ago (then NTLM
+# for a while, without waiting and logging each time – only when NTLM is allowed at all)
 KERBEROS_RETRY_SECONDS = 600
+SEEN_LDAP = "kerberos_dcs"          # kv: DC names with which Kerberos worked for LDAP
+SEEN_SMB = "smb_kerberos_dcs"       # kv: DC names with which Kerberos worked for SMB (SYSVOL)
 _state_lock = threading.Lock()
-_kerberos_seen: set[str] = set()
 _kerberos_missing: dict[str, float] = {}
 
 
-def reset_state() -> None:
+def _seen_names(key: str) -> set[str]:
+    from . import db
+    return {n for n in (db.get_kv(key) or "").split(",") if n}
+
+
+def remember_seen(key: str, name: str) -> None:
+    from . import db
+    name = name.strip().lower()
     with _state_lock:
-        _kerberos_seen.clear()
+        names = _seen_names(key)
+        if name and name not in names:
+            db.set_kv(key, ",".join(sorted(names | {name})))
+
+
+def was_seen(key: str, name: str) -> bool:
+    return name.strip().lower() in _seen_names(key)
+
+
+def forget_seen(host: str | None = None) -> None:
+    """Forget "Kerberos worked" for a DC (name or pin key "name [IP]") or for all – part of `pins reset`."""
+    name = (host or "").split(" [")[0].strip().lower()
+    from . import db
+    with _state_lock:
+        for key in (SEEN_LDAP, SEEN_SMB):
+            names = _seen_names(key)
+            keep = {n for n in names if name and n != name}
+            if keep != names:
+                db.set_kv(key, ",".join(sorted(keep)))
+
+
+def reset_state() -> None:
+    from . import db
+    with _state_lock:
         _kerberos_missing.clear()
+        for key in (SEEN_LDAP, SEEN_SMB):
+            db.set_kv(key, "")
 
 
 def kerberos_seen(target: str) -> bool:
-    with _state_lock:
-        return target.lower() in _kerberos_seen
+    return was_seen(SEEN_LDAP, target)
 
 
 def kerberos_failed_recently(target: str) -> bool:
@@ -167,8 +199,8 @@ def _start(password: str, host: str, kerberos: dict | None, ntlm_user: str | Non
                 ticket = krb.new_ticket(kerberos["principal"], password)
                 ctx = _client_context(spnego.KerberosCCache(ccache=ticket.name), None, target, "kerberos")
                 token = ctx.step()
+                remember_seen(SEEN_LDAP, target)
                 with _state_lock:
-                    _kerberos_seen.add(target)
                     _kerberos_missing.pop(target, None)
                 return ctx, token, "kerberos", ticket, ""
             except Exception as e:  # noqa: BLE001
@@ -178,9 +210,7 @@ def _start(password: str, host: str, kerberos: dict | None, ntlm_user: str | Non
                     # the KDC refused the password or the account: do NOT try NTLM with the same password as well
                     raise AuthError(code) from None
                 why = krb.reason(e)
-                with _state_lock:
-                    seen = target in _kerberos_seen
-                if seen:
+                if was_seen(SEEN_LDAP, target):
                     raise SealError(f"Kerberos to {target} not possible (it worked before) – no fallback to NTLM",
                                     why) from None
                 if ntlm_user is None:

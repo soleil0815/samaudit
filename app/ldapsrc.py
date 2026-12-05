@@ -135,6 +135,15 @@ def _targets() -> list[tuple[str, str, str]]:
     return out
 
 
+def _tls_proven(host: str, pin_key: str) -> bool:
+    """True if this DC is known to speak TLS with a verified certificate: a pin for the name or any of its addresses,
+    or LDAP_CERT_MODE=verify with LDAPS/StartTLS configured."""
+    from . import db
+    if settings.ldap_cert_mode == "verify" and (settings.ldap_ssl or settings.ldap_starttls):
+        return True
+    return db.get_pin(pin_key) is not None or bool(db.family_pins(host))
+
+
 def _check_pin(host: str, conn, mode: str = "") -> None:
     """LDAPS auto-trust: remember the certificate chain on first contact, compare it afterwards."""
     if mode == "sasl" or settings.ldap_cert_mode != "auto" or \
@@ -257,11 +266,15 @@ def open_connection(bind_name: str, password: str, keep_ticket: bool = False):
         for mode in _modes():
             ntlm_ok = False
             if mode == "sasl":
-                from . import db
-                # NTLM only if switched on, and never for a DC that had a certificate or whose certificate failed
-                # validation (an attacker could block or break TLS on purpose). Kerberos is always allowed: the DC
-                # proves its identity with its Kerberos key.
-                ntlm_ok = settings.ldap_ntlm and db.get_pin(pin_key) is None and not cert_failed
+                # Never port 389 with Kerberos or NTLM for a DC that has proven its identity with a certificate
+                # (pinned – also under another address of the same name –, checked against the CA, or a certificate
+                # error just now): someone who blocks LDAPS/StartTLS on purpose could otherwise answer with an own
+                # KDC or accept any NTLM response – without a keytab, Kerberos does not prove the DC to SAMAUDIT.
+                if cert_failed or _tls_proven(host, pin_key):
+                    if last_err is not None and last_err.code == "tls_failed" and settings.ldap_cert_mode != "verify":
+                        last_err = AuthError("tls_downgrade", pin_key)   # it had a pinned certificate before
+                    continue
+                ntlm_ok = settings.ldap_ntlm
                 if not settings.ldap_kerberos and not ntlm_ok:
                     continue
             try:
@@ -270,6 +283,8 @@ def open_connection(bind_name: str, password: str, keep_ticket: bool = False):
                 conn._samaudit_host = host
                 conn._samaudit_mode = getattr(conn, "_samaudit_kind", "") if mode == "sasl" else (
                     mode or ("ldaps" if settings.ldap_ssl else "starttls" if settings.ldap_starttls else "plain"))
+                if conn._samaudit_mode in ("ldaps", "starttls") and settings.ldap_cert_mode == "trust":
+                    conn._samaudit_mode += "_unchecked"   # LDAP_CERT_MODE=trust: encrypted, but nothing was checked
                 try:
                     conn._samaudit_addr = conn.socket.getpeername()[0]   # the address that was actually checked
                 except Exception:  # noqa: BLE001
@@ -305,7 +320,10 @@ def open_connection(bind_name: str, password: str, keep_ticket: bool = False):
                 else:
                     last_err = AuthError("dc_unreachable", f"{pin_key}: {text}")
             except lexc.LDAPException as e:
-                last_err = AuthError("bind_failed", f"{pin_key}: {e}")
+                if type(e).__name__ == "LDAPStartTLSError":    # the DC refuses StartTLS (no certificate)
+                    last_err = AuthError("tls_failed", f"{pin_key}: {e}")
+                else:
+                    last_err = AuthError("bind_failed", f"{pin_key}: {e}")
             except OSError as e:
                 last_err = AuthError("dc_unreachable", f"{pin_key}: {e}")
     raise last_err or AuthError("dc_unreachable", "no DC configured")

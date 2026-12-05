@@ -206,15 +206,20 @@ def get_findings(scan_id: int) -> list[dict]:
 
 
 def previous_done_scan(scan_id: int) -> int | None:
+    """The previous finished scan of the same domain and of the same kind (demo or real): a demo scan or a scan of
+    another domain is no basis for "resolved" or "new"."""
     with conn() as c:
-        r = c.execute("SELECT id FROM scans WHERE id<? AND status='done' ORDER BY id DESC LIMIT 1", (scan_id,)).fetchone()
+        r = c.execute("""SELECT p.id FROM scans p JOIN scans s ON s.id=?
+                         WHERE p.id<s.id AND p.status='done' AND p.demo=s.demo AND lower(p.domain)=lower(s.domain)
+                         ORDER BY p.id DESC LIMIT 1""", (scan_id,)).fetchone()
     return int(r["id"]) if r else None
 
 
-def failed_rule_ids(scan_id: int) -> set[str]:
+def rule_states(scan_id: int) -> dict[str, str]:
+    """rule id -> state ('pass', 'fail', 'na') of a scan."""
     with conn() as c:
-        rows = c.execute("SELECT rule_id FROM findings WHERE scan_id=? AND state='fail'", (scan_id,)).fetchall()
-    return {r["rule_id"] for r in rows}
+        rows = c.execute("SELECT rule_id, state FROM findings WHERE scan_id=?", (scan_id,)).fetchall()
+    return {r["rule_id"]: r["state"] for r in rows}
 
 
 def delete_scan(scan_id: int) -> bool:

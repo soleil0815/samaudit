@@ -72,24 +72,36 @@ def _remember_pending(host: str, anchor, fp: str, names: set[str]) -> None:
         log.warning("LDAPS: new DC %s waits for approval (%s, SHA256 %s)", host, subject, fp)
 
 
-def approve(host: str, user: str = "", fingerprint: str = "") -> bool:
-    """Approve a waiting DC: its certificate is pinned. With `fingerprint`, only exactly that certificate."""
+def approve(host: str, user: str = "", fingerprint: str = "", ip: str | None = None) -> bool:
+    """Approve a waiting DC: its certificate is pinned. With `fingerprint`, only exactly that certificate.
+    Never replaces a pin that exists by now (e.g. the DC was pinned another way in the meantime): an old waiting
+    entry – possibly from someone else's certificate – must not overwrite trust; such an entry is dropped."""
     data = pending()
     p = data.get(host)
     if not p or (fingerprint and p["fingerprint"] != fingerprint):
+        return False
+    if db.get_pin(host) is not None:
+        _drop_pending(host)
         return False
     db.save_pin(host, p["fingerprint"], p["subject"], p["not_after"], False, bytes.fromhex(p["der"]),
                 ",".join(p.get("names") or []))
     data.pop(host, None)
     _set_pending(data)
-    db.audit("act_cert_approved", user or None, detail=f"{host}: {p['subject']} SHA256 {p['fingerprint'][:23]}…")
+    db.audit("act_cert_approved", user or None, ip, detail=f"{host}: {p['subject']} SHA256 {p['fingerprint'][:23]}…")
     return True
 
 
-def discard(host: str) -> None:
+def _drop_pending(host: str) -> bool:
     data = pending()
-    if data.pop(host, None) is not None:
-        _set_pending(data)
+    if data.pop(host, None) is None:
+        return False
+    _set_pending(data)
+    return True
+
+
+def discard(host: str, user: str = "", ip: str | None = None) -> None:
+    if _drop_pending(host):
+        db.audit("act_cert_discarded", user or None, ip, detail=host)
 
 
 def peer_chain(sock) -> list[bytes]:
@@ -268,6 +280,7 @@ def check(host: str, chain: list[bytes]) -> dict:
                 db.save_pin(host, p["fingerprint"], p["subject"], p["not_after"], bool(p["is_ca"]), p["der"],
                             ",".join(sorted(names)))
                 db.touch_pin(host)
+                _drop_pending(host)
                 # documented: a new DC address is noted in the activity log (also when the anchor is known)
                 db.audit("act_cert_pinned", detail=f"{host}: weitere Adresse, {', '.join(sorted(names))[:120]}")
                 log.warning("LDAPS: further address %s adopted for %s", host, ", ".join(sorted(names)))
@@ -301,6 +314,7 @@ def _first_use(host: str, anchor, fp: str, names: set[str], note: str = "") -> d
     from cryptography.hazmat.primitives.serialization import Encoding
     subject, not_after, is_ca = _describe(anchor)
     db.save_pin(host, fp, subject, not_after, is_ca, anchor.public_bytes(Encoding.DER), ",".join(sorted(names)))
+    _drop_pending(host)                 # pinned now: an older waiting entry for it must not be approvable any more
     db.audit("act_cert_pinned", detail=f"{host}: {subject} SHA256 {fp[:23]}…" + (f" ({note})" if note else ""))
     log.warning("LDAPS: certificate of %s trusted automatically and pinned (%s, SHA256 %s)", host, subject, fp)
     return {"first_use": True, "fingerprint": fp, "subject": subject}
@@ -325,9 +339,14 @@ def _cli(argv: list[str]) -> int:
         if approve(argv[1], "cli"):
             print(f"{argv[1]}: certificate approved and pinned.")
             return 0
-        print(f"{argv[1]}: nothing waits for approval.")
+        if db.get_pin(argv[1]) is not None:
+            print(f"{argv[1]}: already pinned – nothing to approve (an old waiting entry was dropped).")
+        else:
+            print(f"{argv[1]}: nothing waits for approval.")
         return 1
     n = db.delete_pins(argv[1] if len(argv) > 1 else None)
+    from . import ldapseal
+    ldapseal.forget_seen(argv[1] if len(argv) > 1 else None)   # a fresh start also for "Kerberos worked"
     print(f"{n} pinned certificate(s) removed. They will be trusted again at the next sign-in.")
     return 0
 

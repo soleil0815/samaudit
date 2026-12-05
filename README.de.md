@@ -129,14 +129,14 @@ Weitere Modi: `trust` (immer vertrauen, keine Prüfung – nur Testlabor) und `v
 
 Ein Windows-DC bietet LDAPS erst an, wenn er ein Zertifikat hat – mit einer Unternehmens-CA bekommt er es automatisch, ohne CA nicht. SAMAUDIT versucht nacheinander **LDAPS (636)**, **StartTLS (389)** und dann **Port 389 mit Kerberos** – verschlüsselt mit „Sign and Seal“, wie die Windows-Verwaltungswerkzeuge (RSAT). Welcher Weg benutzt wurde, steht unter **Verbindung** und im Bericht.
 
-- **Kerberos** (`LDAP_KERBEROS=true`, Standard): Der DC weist sich mit seinem Kerberos-Schlüssel aus, die Daten sind mit AES verschlüsselt, und es klappt auch in Domänen, in denen NTLM abgeschaltet ist. Voraussetzungen:
+- **Kerberos** (`LDAP_KERBEROS=true`, Standard): Die Daten sind mit AES verschlüsselt, und es klappt auch in Domänen, in denen NTLM abgeschaltet ist. Ohne Keytab beweist Kerberos SAMAUDIT aber nicht, dass es mit dem echten DC spricht (wer im Netz dazwischen sitzt und mit einem eigenen KDC antwortet, könnte jedes Kennwort annehmen) – ein Zertifikat (LDAPS) schützt besser. Deshalb wird Port 389 für einen DC, der sich schon einmal mit Zertifikat ausgewiesen hat (gemerkt oder `LDAP_CERT_MODE=verify`), **nie** genutzt: Fehlt dort LDAPS/StartTLS, wird die Anmeldung abgelehnt (Meldung „DC bietet kein LDAPS mehr an“). Wurde das Zertifikat absichtlich entfernt: `docker exec samaudit python -m app.pins reset`. Voraussetzungen:
   - der DC steht mit seinem **DNS-Namen** in `DC_HOSTS` (z. B. `dc01.firma.local`, keine IP – das Ticket wird für diesen Namen ausgestellt; ein Name aus dem Netz wird bewusst nicht genommen),
   - **Port 88 (TCP)** vom Container zum DC ist offen,
   - die **Uhrzeit** von Docker-Host und DC weicht höchstens 5 Minuten ab,
   - Anmeldung mit Benutzername oder `benutzer@<DOMAIN_FQDN>`.
 
   SAMAUDIT schreibt die Kerberos-Einstellungen selbst (nur AES, keine DNS-Suche nach KDCs). Das Ticket liegt nur im Arbeitsspeicher und wird nach der Anmeldung bzw. nach der Prüfung gelöscht. Wird ein Kennwort vom DC abgelehnt, versucht SAMAUDIT es nicht zusätzlich mit NTLM (sonst zählte es doppelt für die Kontosperre). Klappt Kerberos nicht, nennen Anmeldeseite und **Verbindung** den Grund (z. B. Uhrzeit, Port 88, DC als IP eingetragen).
-- **NTLM** (`LDAP_NTLM=true`, nur als Notlösung): ebenfalls verschlüsselt, aber der DC wird nicht geprüft – wer im Netz dazwischen sitzt, könnte die Anmeldung abfangen und offline zu knacken versuchen. Nie für einen DC, der schon einmal ein Zertifikat hatte, nach einem Zertifikatsfehler oder nachdem Kerberos mit diesem DC schon einmal geklappt hat (wer Port 88 sperrt, soll kein NTLM erzwingen können).
+- **NTLM** (`LDAP_NTLM=true`, nur als Notlösung): ebenfalls verschlüsselt, aber der DC wird nicht geprüft – wer im Netz dazwischen sitzt, könnte die Anmeldung abfangen und offline zu knacken versuchen. Nie für einen DC, der schon einmal ein Zertifikat hatte, nach einem Zertifikatsfehler oder nachdem Kerberos mit diesem DC schon einmal geklappt hat (wer Port 88 sperrt, soll kein NTLM erzwingen können; SAMAUDIT merkt sich das in der Datenbank, es gilt also auch nach Neustart oder Update; `python -m app.pins reset <DC>` vergisst es mit). Scheitert Kerberos einmal, nimmt SAMAUDIT 10 Minuten lang direkt NTLM, statt jedes Mal zu warten.
 - **Am einfachsten bleibt LDAPS:** dem DC ein Zertifikat geben – auch ohne CA. Auf dem DC in einer Admin-PowerShell:
   ```powershell
   New-SelfSignedCertificate -DnsName "dc1.firma.local","firma.local" -CertStoreLocation Cert:\LocalMachine\My `
@@ -216,7 +216,7 @@ samba-tool group addmembers "SAMAUDIT-Users" m.mustermann
 
 | Prüfung | Ergebnis |
 |---|---|
-| Konto ist in einer privilegierten Gruppe (auch verschachtelt): Domänen-, Organisations-, Schema-Admins, Administratoren, Konten-/Server-/Druck-/Sicherungs-Operatoren, Richtlinien-Ersteller-Besitzer, (Organisations-)Schlüsseladministratoren, DnsAdmins, Domänencontroller – oder ist das eingebaute Administrator-Konto | **abgewiesen** |
+| Konto ist in einer privilegierten Gruppe (auch verschachtelt): Domänen-, Organisations-, Schema-Admins, Administratoren, Konten-/Server-/Druck-/Sicherungs-Operatoren, Richtlinien-Ersteller-Besitzer, (Organisations-)Schlüsseladministratoren, DnsAdmins, Domänencontroller, schreibgeschützte Domänencontroller (RODC) – oder ist das eingebaute Administrator-Konto | **abgewiesen** |
 | Konto ist in `ALLOWED_GROUPS` | angemeldet |
 | sonst | abgewiesen |
 

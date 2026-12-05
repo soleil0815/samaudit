@@ -4,6 +4,18 @@
 
 Programmversionen. Die monatlichen Sicherheitsupdates am Patchday, dem zweiten Dienstag (gleiches Programm, nur neue Paketstände) stehen in [CHANGELOG-SECURITY.md](CHANGELOG-SECURITY.md).
 
+## 2.7.3 – Code-Audit 12/2026
+
+- **Kein Port 389 nach einem Zertifikat:** Ein DC, der sich mit Zertifikat ausgewiesen hat (gemerkt – auch unter einer anderen Adresse desselben Namens – oder `LDAP_CERT_MODE=verify`), wird nicht mehr per Kerberos oder NTLM auf Port 389 angesprochen, wenn sein LDAPS/StartTLS fehlt. Ohne Keytab beweist Kerberos den DC nicht: Wer im Netz LDAPS sperrt und mit einem eigenen KDC antwortet, könnte sonst jedes Kennwort annehmen. Neue Meldung „DC bietet kein LDAPS mehr an“; wurde das Zertifikat absichtlich entfernt: `python -m app.pins reset`.
+- **„Kein NTLM nach Kerberos“ gilt auch nach Neustart:** Die DCs, mit denen Kerberos geklappt hat (LDAP und SYSVOL), stehen jetzt in der Datenbank statt nur im Arbeitsspeicher.
+- **DC-Freigabe:** Ein alter wartender Eintrag kann ein inzwischen gemerktes DC-Zertifikat nicht mehr ersetzen; Freigabe in der Weboberfläche nur mit dem angezeigten Fingerabdruck; „Verwerfen“ steht im Aktivitätsprotokoll, die Freigabe mit IP-Adresse.
+- **Bericht:** „Seit dem vorherigen Scan behoben“ zählt nur Prüfungen, die jetzt bestanden sind (nicht solche, die nicht prüfbar waren), „neu“ nur Prüfungen, die beim letzten Mal bestanden waren. Vergleich und Verlauf nutzen nur Scans derselben Domäne – Demo-Scans mischen nicht mehr mit. Englische Verlaufsachse zeigt Monat und Tag statt „2026-“.
+- **Bericht:** Lief SYSVOL per NTLM, nennt der Bericht den Grund, warum Kerberos nicht ging. Mit `LDAP_CERT_MODE=trust` steht die Verbindung nicht mehr als „Zertifikat geprüft“ da.
+- **Oberfläche:** Ein laufender Scan zeigt nicht mehr den roten Kasten „Scan fehlgeschlagen“; ein Scan-Start mit abgelaufenem Formular erklärt den Grund; der Bericht scrollt auf dem Handy nicht mehr seitlich; fehlende englische Textteile ergänzt; Barrierefreiheit von Sprachumschalter (Anmeldung) und Scan-Fortschritt.
+- **Konfigurationsprüfung:** `LDAP_SSL=false` und `LDAP_STARTTLS=false` mit eingeschaltetem Kerberos/NTLM gilt nicht mehr als Konfigurationsfehler.
+- **Diagnosepaket:** DC-Namen aus älteren Scans und von wartenden DCs werden ebenfalls durch Platzhalter ersetzt.
+- Sicherheits-Header COOP/CORP/COEP (ZAP-Scan).
+
 ## 2.7.2 – Sicherheitsupdates unter Neuigkeiten
 
 - **Eigener Eintrag für jedes Sicherheitsupdate:** Unter **Neuigkeiten** erscheint jetzt auch ein Sicherheitsupdate (z. B. `v2.7.2-s1`) mit den geänderten Paketen – Basisimage, Debian, Python. Er wird wie eine neue Version als ungelesen markiert und oben auf der Übersicht angezeigt. Die genauen Versionen stehen weiterhin in `CHANGELOG-SECURITY.md`. Den Eintrag schreibt das Sicherheitsupdate auf GitHub selbst.

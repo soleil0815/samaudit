@@ -90,7 +90,8 @@ ENV_POLICY: dict[str, str] = {
 # Keys of the key/value table (db.set_kv / datastate): value | sensitive (names, never exported) | omit
 KV_POLICY: dict[str, str] = {"app_version": "value", "schema_version": "value", "domain_type": "value",
                              "domain_vendor": "value", "dc_names": "sensitive", "ldap_mode": "value",
-                             "pins_pending": "sensitive", "kerberos_reason": "value"}
+                             "pins_pending": "sensitive", "kerberos_reason": "value",
+                             "kerberos_dcs": "sensitive", "smb_kerberos_dcs": "sensitive"}
 
 # Fields of the scan overview (scanner.build_overview)
 OVERVIEW_POLICY: dict[str, str] = {
@@ -409,6 +410,8 @@ def _overview_part(p: Pseudo, ov: dict) -> dict:
 def _register_overview(p: Pseudo, ov: dict) -> None:
     if ov.get("fqdn"):
         p.add(ov["fqdn"], "domain")
+    if ov.get("dc_host"):
+        p.add(ov["dc_host"], "dc")      # older scans may name a DC that is no longer in DC_HOSTS (e.g. SYSVOL errors)
     if ov.get("netbios"):
         p.add(ov["netbios"], "netbios")
     for d in ov.get("dcs") or []:
@@ -626,9 +629,21 @@ def build(source: str = "web", probe: bool = True, log_lines: list[str] | None =
 
     p = Pseudo()
     _register_settings(p, settings)
-    for n in (db.get_kv("dc_names") or "").split(","):
-        if n.strip():
-            p.add(n.strip(), "dc")
+    for key in ("dc_names", "kerberos_dcs", "smb_kerberos_dcs"):
+        for n in (db.get_kv(key) or "").split(","):
+            if n.strip():
+                p.add(n.strip(), "dc")
+    try:
+        from . import pins
+        for key, e in pins.pending().items():
+            name, _, addr = str(key).partition(" [")
+            p.add(name, "dc")
+            if addr:
+                p.add(addr.rstrip("]"), "ip")
+            for n in e.get("names") or []:
+                p.add(n, "dc")
+    except Exception:  # noqa: BLE001 - the package must be built even if the list is unreadable
+        pass
 
     scans, latest_ov = _scans_part(p)
     kv = {k: db.get_kv(k) for k, kind in KV_POLICY.items() if kind == "value"}

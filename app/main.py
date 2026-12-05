@@ -320,8 +320,10 @@ async def dashboard(request: Request):
     scans = db.list_scans(60)
     done = [s for s in scans if s["status"] == "done"]
     latest = done[0] if done else None
-    pts = [(fmt_dt(s["started_at"], lang)[:10] if lang == "en" else fmt_dt(s["started_at"], lang)[:5],
-            s["score_global"], s["id"]) for s in reversed(done[:20])]
+    # trend: only scans of the same domain and kind as the latest one (no demo values in a real trend)
+    same = [s for s in done if latest and s["demo"] == latest["demo"]
+            and (s["domain"] or "").lower() == (latest["domain"] or "").lower()]
+    pts = [(fmt_dt(s["started_at"], lang)[:10], s["score_global"], s["id"]) for s in reversed(same[:20])]
     findings = db.get_findings(latest["id"]) if latest else []
     for f in findings:
         f["rule_id"] = canonical_id(f["rule_id"])
@@ -332,6 +334,7 @@ async def dashboard(request: Request):
     return render(request, "dashboard.html", {
         "scans": scans[:8], "latest": latest, "trend_svg": trend(pts, lang), "sev_counts": sev_counts,
         "top": top, "rules": RULE_BY_ID, "overview": overview, "running": db.running_scan(),
+        "error": t("err_csrf", lang) if request.query_params.get("e") == "csrf" else "",
     })
 
 
@@ -403,10 +406,11 @@ def report_data(scan_id: int) -> dict | None:
     for f in findings:
         f["rule_id"] = canonical_id(f["rule_id"])
     prev = db.previous_done_scan(scan_id)
-    prev_fail = {canonical_id(r) for r in db.failed_rule_ids(prev)} if prev else set()
+    prev_state = {canonical_id(r): st for r, st in db.rule_states(prev).items()} if prev else {}
     for f in findings:
         f["rule"] = RULE_BY_ID.get(f["rule_id"])
-        f["new"] = bool(prev) and f["state"] == "fail" and f["rule_id"] not in prev_fail
+        # "new" only if the rule had passed last time – not if it was not checkable or did not exist yet
+        f["new"] = bool(prev) and f["state"] == "fail" and prev_state.get(f["rule_id"]) == "pass"
         if f["rule"]:
             present = set().union(*(i.keys() for i in f["items"])) if f["items"] else set()
             f["columns"] = [c for c in f["rule"].columns if c in present]
@@ -414,8 +418,10 @@ def report_data(scan_id: int) -> dict | None:
     fails = sorted([f for f in findings if f["state"] == "fail"],
                    key=lambda f: (SEVERITIES.index(f["severity"] or "info"), -f["points"], f["rule_id"]))
     by_cat = {c: [f for f in fails if f["category"] == c] for c in CATEGORIES}
-    cur_fail = {f["rule_id"] for f in fails}
-    resolved = [RULE_BY_ID[r] for r in sorted(prev_fail - cur_fail) if r in RULE_BY_ID]
+    # "resolved" only if the rule passes now – a finding that could not be checked this time is not resolved
+    cur_pass = {f["rule_id"] for f in findings if f["state"] == "pass"}
+    resolved = [RULE_BY_ID[r] for r in sorted(r for r, st in prev_state.items() if st == "fail" and r in cur_pass)
+                if r in RULE_BY_ID]
     sev_counts = {sv: sum(1 for f in fails if f["severity"] == sv) for sv in SEVERITIES}
     top = sorted(fails, key=lambda f: (-f["points"], SEVERITIES.index(f["severity"] or "info")))[:6]
     return {
@@ -599,9 +605,11 @@ async def pin_approve(request: Request):
         if (deny := await recheck(request)) is not None:
             return deny
         host = (form.get("host") or "").strip()
+        fp = (form.get("fingerprint") or "").strip()
         if form.get("action") == "discard":
-            pins.discard(host)
-        elif host and pins.approve(host, request.state.sess.user, (form.get("fingerprint") or "").strip()):
+            pins.discard(host, request.state.sess.user, client_ip(request))
+        # only exactly the certificate the auditor was shown (the fingerprint is part of the form)
+        elif host and fp and pins.approve(host, request.state.sess.user, fp, client_ip(request)):
             log.warning("LDAPS: %s approved by %s", host, request.state.sess.user)
     return RedirectResponse("/connection#pins", status_code=303)
 
@@ -617,6 +625,8 @@ async def pin_reset(request: Request):
         host = (form.get("host") or "").strip()
         if host:
             db.delete_pins(host)
+            from . import ldapseal
+            ldapseal.forget_seen(host)
             db.audit("act_pin_reset", request.state.sess.user, client_ip(request), host)
     return RedirectResponse("/connection", status_code=303)
 
@@ -633,6 +643,10 @@ class SecurityHeaders(BaseHTTPMiddleware):
         h["X-Content-Type-Options"] = "nosniff"
         h["Referrer-Policy"] = "same-origin"
         h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        # everything comes from this server: no cross-origin windows, embedding or reading of responses (ZAP 90004)
+        h["Cross-Origin-Opener-Policy"] = "same-origin"
+        h["Cross-Origin-Resource-Policy"] = "same-origin"
+        h["Cross-Origin-Embedder-Policy"] = "require-corp"
         h["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' data:; style-src 'self'; "
                                         "script-src 'self'; font-src 'self'; frame-ancestors 'none'; "
                                         "form-action 'self'; base-uri 'none'")
