@@ -49,9 +49,14 @@ SECTION_RULES = {
 }
 
 
+# Rules that match a prefix above but do not use that section (T-ForeignAdmins only reads group memberships)
+SECTION_EXEMPT = {"trusts": ("T-ForeignAdmins",)}
+
+
 def _blocked(rule, failed: set[str]) -> bool:
     lid = getattr(rule, "legacy_id", rule.id)
-    return any(lid.startswith(p) for sec in failed for p in SECTION_RULES.get(sec, ()))
+    return any(lid.startswith(p) and lid not in SECTION_EXEMPT.get(sec, ())
+               for sec in failed for p in SECTION_RULES.get(sec, ()))
 
 
 def _remember_dc_names(model: dict) -> None:
@@ -133,10 +138,14 @@ def build_overview(model: dict) -> dict:
         "domain_level": LEVEL_NAMES.get(d.get("domain_level"), d.get("domain_level")),
         "forest_level": LEVEL_NAMES.get(d.get("forest_level"), d.get("forest_level")),
         "created": fmt_date(d.get("created")), "is_root": d.get("is_root"),
+        # "inactive" counts exactly what STL-01 / STL-02 count (without the built-in Administrator, DCs and
+        # AZUREADSSOACC$), so overview, diagnostics and the checks never disagree
         "users": {"total": len(users), "enabled": len(en_users),
-                  "inactive": sum(1 for u in en_users if ctx.inactive(u, settings.inactive_days))},
+                  "inactive": sum(1 for u in en_users if u.get("rid") != 500 and ctx.inactive(u, settings.inactive_days))},
         "computers": {"total": len(ctx.computers), "enabled": len(en_comp),
-                      "inactive": len(en_comp) - len(active_comp)},
+                      "inactive": sum(1 for c in en_comp if not (c.get("is_dc") or c.get("is_rodc"))
+                                      and (c.get("sam") or "").upper() != "AZUREADSSOACC$"
+                                      and ctx.inactive(c, settings.inactive_days))},
         "groups": len(ctx.groups),
         "admins": len([a for a in ctx.admins if a.get("enabled")]),
         "laps": {"covered": laps, "total": len(windows_targets)},

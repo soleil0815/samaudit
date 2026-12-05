@@ -275,6 +275,114 @@ class CooldownVisible(unittest.TestCase):
         self.assertEqual(sh.count("::warning title=Cooldown::"), 2)
 
 
+class LogicRules(unittest.TestCase):
+    """Logic audit 12/2026: no double counting, "not checkable" only where data is really missing."""
+
+    @staticmethod
+    def _rule(legacy: str):
+        from app.rules import RULES
+        return next(r for r in RULES if getattr(r, "legacy_id", r.id) == legacy)
+
+    def _model(self):
+        import copy
+
+        from app import demo
+        return copy.deepcopy(demo.build())
+
+    def test_broad_group_in_domain_admins_is_listed_once_under_domain_admins(self):
+        from app.analysis import Ctx
+        m = self._model()
+        dn = m["domain"]["dn"]
+        da = next(g for g in m["groups"] if g.get("rid") == 512)
+        da["members"] = list(da["members"]) + [f"CN=S-1-5-11,CN=ForeignSecurityPrincipals,{dn}"]
+        hit = self._rule("P-BroadGroupInAdmins").check(Ctx(m, settings))
+        adm = next(g for g in m["groups"] if g.get("rid") == 544)
+        groups = [i["group"] for i in hit.items if "Authenti" in str(i["principal"]) or "S-1-5-11" in str(i["principal"])]
+        self.assertIn(da.get("sam"), groups)
+        self.assertNotIn(adm.get("sam"), groups, "not a second time under Administrators (via Domain Admins)")
+
+    def test_foreign_principal_listed_once(self):
+        from app.analysis import Ctx
+        m = self._model()
+        dn = m["domain"]["dn"]
+        da = next(g for g in m["groups"] if g.get("rid") == 512)
+        foreign = "S-1-5-21-1111111111-2222222222-3333333333-1105"
+        da["members"] = list(da["members"]) + [f"CN={foreign},CN=ForeignSecurityPrincipals,{dn}"]
+        hit = self._rule("T-ForeignAdmins").check(Ctx(m, settings))
+        self.assertEqual([i["group"] for i in hit.items if i["principal"] == foreign], [da.get("sam")])
+
+    def test_trs06_stays_checkable_without_trusts(self):
+        from app import scanner
+        m = self._model()
+        m["meta"]["failed_sections"] = ["trusts"]
+        f, _ = scanner.evaluate(m)
+        self.assertNotEqual(next(x for x in f if x["rule_id"] == "TRS-06")["state"], "na")
+        self.assertEqual(next(x for x in f if x["rule_id"] == "TRS-01")["state"], "na")
+
+    def test_dc_gpo_checks_do_not_need_site_links(self):
+        from app import scanner
+        m = self._model()
+        base, _ = scanner.evaluate(m)
+        m["meta"]["failed_sections"] = ["site_links"]
+        f, _ = scanner.evaluate(m)
+        before = {x["rule_id"] for x in base if x["state"] != "na"}
+        after = {x["rule_id"] for x in f if x["state"] != "na"}
+        lost = before - after
+        # only checks over all linked GPOs (scope "all") may become "not checkable"
+        self.assertLessEqual(len(lost), 10, lost)     # before: these plus 21 checks of the DC path
+        m["meta"]["failed_sections"] = ["dc_ou"]
+        f, _ = scanner.evaluate(m)
+        self.assertGreater(len(before - {x["rule_id"] for x in f if x["state"] != "na"}), len(lost))
+
+    def test_failed_sections_of_2_5_1_are_not_a_pass(self):
+        # 2.5.1: AdminSDHolder, dSHeuristics, DC OU → "not checkable" (was only tested for PKI/gMSA/trusts)
+        from app import scanner
+        from app.rules import canonical_id
+        for section, legacy in (("adminsdholder", "P-AdminSDHolder"), ("dsheuristics", "A-AnonymousAccess"),
+                                ("dc_ou", "P-DCOUACL")):
+            m = self._model()
+            m["meta"]["failed_sections"] = [section]
+            f, _ = scanner.evaluate(m)
+            self.assertEqual(next(x for x in f if x["rule_id"] == canonical_id(legacy))["state"], "na", section)
+
+    def test_overview_counts_like_the_checks(self):
+        from app import demo, scanner
+        m = demo.build()
+        ov = scanner.build_overview(m)
+        f, _ = scanner.evaluate(m)
+        stl02 = next(x for x in f if x["rule_id"] == "STL-02")
+        stl01 = next(x for x in f if x["rule_id"] == "STL-01")
+        self.assertEqual(ov["computers"]["inactive"], stl02["count"])
+        self.assertEqual(ov["users"]["inactive"], stl01["count"])
+
+    def test_no_unused_ldap_reads_left(self):
+        src = (ROOT / "app/ldapsrc.py").read_text(encoding="utf-8")
+        self.assertNotIn('safe("schema"', src)
+        self.assertNotIn('out["sites"]', src)
+
+
+class DemoLeavesNoTrace(Base):
+    def test_demo_sign_in_does_not_store_the_domain_type(self):
+        db.set_kv("domain_type", "")
+        settings.demo_mode = True
+        with mock.patch.object(settings, "domain_type", "auto"):
+            r = _get("/login")
+            tok = r["headers"].get("set-cookie", "").split("samaudit_lt=")[1].split(";")[0]
+            res = _post("/login", {"username": "demo", "password": "demo", "csrf_token": tok}, f"samaudit_lt={tok}")
+        self.assertEqual(res["headers"].get("location"), "/", "signed in")
+        self.assertEqual(db.get_kv("domain_type") or "", "")
+
+
+class DashboardAfterDelete(Base):
+    def test_overview_works_when_the_latest_report_was_just_deleted(self):
+        # 2.1.1: the overview crashed when the newest report had just been deleted
+        _scan({"TRS-01": "fail"})
+        s2 = _scan({"TRS-01": "fail"})
+        db.delete_scan(s2)
+        s = _session()
+        self.assertEqual(_get("/", f"samaudit_sid={s.sid}")["status"], 200)
+
+
 class SupplyChain(unittest.TestCase):
     def test_new_files_for_an_unchanged_version_are_reported(self):
         sys.path.insert(0, str(ROOT / "tools"))

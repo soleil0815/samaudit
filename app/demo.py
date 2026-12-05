@@ -344,8 +344,8 @@ def build() -> dict:
              "enc_types": 24},
         ],
         "acl": dict(acl, dc_ou={"owner": f"{DOM_SID}-512", "aces": [ace(f"{DOM_SID}-512", 0x000F01FF)]}),
-        "config": {"dsheuristics": None, "recycle_bin": False, "schema_version": 88, "laps_legacy_schema": True,
-                   "laps_windows_schema": False, "tombstone_lifetime": 180, "sites": 1, "subnets": 0,
+        "config": {"dsheuristics": None, "recycle_bin": False, "laps_legacy_schema": True,
+                   "laps_windows_schema": False, "tombstone_lifetime": 180, "subnets": 0,
                    "duplicates": [f"CN=s.mueller\\0ACNF:5f1c0e2a-7d9b-4f4e-bb21-0c6d9e3a2f11,OU=Mitarbeiter,{DN}"],
                    "dns_zones": [
                        {"name": "firma.local", "dn": "", "allow_update": 1,

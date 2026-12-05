@@ -601,7 +601,6 @@ def authenticate(username: str, password: str) -> AuthResult:
         # Effective groups (recursive, including the primary group) via tokenGroups
         tg = base_entry(conn, me.dn, ["tokenGroups"])
         token_sids = {s for s in (sid_to_str(x) for x in (tg.get("tokenGroups") or [] if tg else [])) if s}
-        token_sids.discard(None)
         if not token_sids:
             raise AuthError("no_token_groups")
 
@@ -859,14 +858,12 @@ def collect(conn, progress) -> dict:
     rb = safe("recyclebin", lambda: base_entry(
         conn, f"CN=Recycle Bin Feature,CN=Optional Features,CN=Directory Service,CN=Windows NT,CN=Services,{config_nc}",
         ["msDS-EnabledFeatureBL"], strict=True))
-    schema = safe("schema", lambda: base_entry(conn, schema_nc, ["objectVersion"], strict=True))
     laps_attrs = safe("laps_schema", lambda: [as_str(x.get("lDAPDisplayName")) for x in search(
         conn, schema_nc, "(|(lDAPDisplayName=ms-Mcs-AdmPwd)(lDAPDisplayName=msLAPS-Password))",
         ["lDAPDisplayName"], paged=False)], []) or []
     config = {
         "dsheuristics": as_str(ds.get("dSHeuristics")) if ds else None,
         "recycle_bin": (bool(rb.get("msDS-EnabledFeatureBL")) if rb is not None else None),
-        "schema_version": as_int(schema.get("objectVersion")) if schema else None,
         "laps_legacy_schema": "ms-Mcs-AdmPwd" in laps_attrs,
         "laps_windows_schema": "msLAPS-Password" in laps_attrs,
         "tombstone_lifetime": as_int(ds.get("tombstoneLifetime")) if ds else None,
@@ -1060,10 +1057,9 @@ def _collect_kds(conn, config_nc: str, schema_nc: str) -> dict:
 def _collect_extras(conn, dn: str, config_nc: str, dse: dict) -> dict:
     out: dict = {}
     try:
-        out["sites"] = len(search(conn, f"CN=Sites,{config_nc}", "(objectClass=site)", ["cn"], paged=False))
         out["subnets"] = len(search(conn, f"CN=Subnets,CN=Sites,{config_nc}", "(objectClass=subnet)", ["cn"]))
     except Exception as e:  # noqa: BLE001
-        log.debug("sites: %s", e)
+        log.debug("subnets: %s", e)
     try:
         out["duplicates"] = [x.dn for x in search(conn, dn, "(|(cn=*CNF:*)(sAMAccountName=$DUPLICATE-*))", ["cn"])]
     except Exception as e:  # noqa: BLE001

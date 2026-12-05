@@ -49,6 +49,8 @@ templates.env.globals.update(t=t, tv=tv, settings=settings, CATEGORIES=CATEGORIE
 def effective_domain_type() -> str | None:
     if settings.domain_type in ("windows", "samba"):
         return settings.domain_type
+    if settings.demo_mode:
+        return "windows"            # the demo domain – never stored, so it does not stick after the demo
     return db.get_kv("domain_type")
 
 
@@ -258,8 +260,8 @@ async def login_submit(request: Request):
             db.audit("act_login_failed", username[:80], ip, "demo")
             return RedirectResponse("/login?e=bad_credentials", status_code=303)
         auth.release_attempt(username, ip, mark)
-        sess = auth.create("demo", "Demo-Prüfer", "demo@firma.local", "demo", ["SAMAUDIT-Users"], password, ip)
-        db.set_kv("domain_type", "windows")
+        sess = auth.create("demo", "Demo-Prüfer" if lang_of(request) == "de" else "Demo auditor", "demo@firma.local",
+                           "demo", ["SAMAUDIT-Users"], password, ip)
     else:
         from .ldapsrc import AuthError, authenticate
         try:

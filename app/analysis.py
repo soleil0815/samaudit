@@ -188,10 +188,13 @@ class Ctx:
         return days_since(dt)
 
     # ------------------------------------------------------------------
-    def nested_principals(self, group: dict | None) -> set[str]:
-        """SIDs of all nested groups and ForeignSecurityPrincipals below a group."""
+    def nested_principals(self, group: dict | None, stop_at_privileged: bool = False) -> set[str]:
+        """SIDs of all nested groups and ForeignSecurityPrincipals below a group.
+        stop_at_privileged: do not descend into another privileged group – it is reported on its own, so a member of
+        Domain Admins is not listed a second time under Administrators (and the group to fix is the right one)."""
         out: set[str] = set()
         seen: set[str] = set()
+        priv = {pg["group"]["dn"].lower() for pg in self.priv_groups if pg.get("group")} if stop_at_privileged else set()
 
         def walk(g: dict):
             if g["dn"].lower() in seen:
@@ -206,7 +209,8 @@ class Ctx:
                 if o and o["_kind"] == "group":
                     if o.get("sid"):
                         out.add(o["sid"])
-                    walk(o)
+                    if low not in priv:
+                        walk(o)
 
         if group:
             walk(group)
@@ -215,7 +219,9 @@ class Ctx:
     def gpo_guids(self, scope: str = "dc") -> list[str]:
         """Actively linked GPOs: 'dc' = domain + Domain Controllers OU (in order of application), 'all' = all."""
         failed = set((self.m.get("meta") or {}).get("failed_sections") or [])
-        if failed & {"all_links", "site_links", "dc_ou", "gpos"}:
+        # only the sections this scope uses: the DC path reads domain and DC-OU links, not site links
+        needed = {"dc_ou", "gpos"} if scope == "dc" else {"all_links", "site_links", "gpos"}
+        if failed & needed:
             from .rules import NotApplicable
             raise NotApplicable("na_section")
         links = self.m.get("gpo_links") or {}

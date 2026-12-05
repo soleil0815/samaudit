@@ -50,7 +50,9 @@ check(len({r.id for r in RULES}) == len(RULES), "rule IDs unique")
 m = demo.build()
 m["meta"]["failed_sections"] = ["trusts"]
 f2, _ = scanner.evaluate(m)
-check(all(f["state"] == "na" for f in f2 if f["rule_id"].startswith("TRS-")), "section failure → not checkable")
+check(all(f["state"] == "na" for f in f2 if f["rule_id"].startswith("TRS-") and f["rule_id"] != "TRS-06"),
+      "section failure → not checkable")
+check(next(f for f in f2 if f["rule_id"] == "TRS-06")["state"] != "na", "TRS-06 (group members only) stays checkable")
 
 # --- PDF ----------------------------------------------------------------------
 from app import pdfreport  # noqa: E402
