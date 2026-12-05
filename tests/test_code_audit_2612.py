@@ -275,6 +275,50 @@ class CooldownVisible(unittest.TestCase):
         self.assertEqual(sh.count("::warning title=Cooldown::"), 2)
 
 
+class SupplyChain(unittest.TestCase):
+    def test_new_files_for_an_unchanged_version_are_reported(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import lockutil
+        old = "foo==1.0 \\\n    --hash=sha256:" + "a" * 64 + "\n"
+        new = old.rstrip("\n") + " \\\n    --hash=sha256:" + "b" * 64 + "\n"
+        self.assertEqual(lockutil.new_hashes(old, new), ["foo==1.0: 1 new file(s)"])
+        self.assertEqual(lockutil.new_hashes(old, old), [])
+        sh = (ROOT / "tools/update-locks.sh").read_text(encoding="utf-8")
+        self.assertIn("lockutil.py new-hashes", sh)
+
+    def test_debian_snapshot_never_goes_back(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import lockutil
+        self.assertEqual(lockutil.later_snapshot("20261203T000000Z", "20261128T000000Z"), "20261203T000000Z")
+        self.assertEqual(lockutil.later_snapshot("20261123T190000Z", "20261128T000000Z"), "20261128T000000Z")
+        self.assertIn("later-snapshot", (ROOT / "tools/update-locks.sh").read_text(encoding="utf-8"))
+
+    def test_latest_upload_counts(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import inspect
+
+        import lockutil
+        self.assertIn("return max(", inspect.getsource(lockutil.uploaded_on_pypi))
+
+    def test_daily_check_is_strict_and_relock_only_for_the_affected_kind(self):
+        import yaml
+        wf = yaml.safe_load((ROOT / ".github/workflows/scan-published.yml").read_text(encoding="utf-8"))
+        steps = [s for j in wf["jobs"].values() for s in j.get("steps", [])]
+        self.assertEqual([s.get("env", {}).get("TRIVY_STRICT") for s in steps if s.get("id") == "trivy"], ["1"])
+        su = yaml.safe_load((ROOT / ".github/workflows/security-update.yml").read_text(encoding="utf-8"))
+        relock = {s.get("id"): s for s in su["jobs"]["prepare"]["steps"]}["relock"]["run"]
+        self.assertIn("blocking-kinds.txt", relock)
+        self.assertIn('COOLDOWN_DEBIAN_DAYS="$deb"', relock)
+
+    def test_trivy_names_the_kind_of_package(self):
+        from tests.test_pipeline import TrivyGate
+        g = TrivyGate("test_clean_passes")
+        r = g.run_gate(3)
+        self.assertEqual(r.returncode, 1)
+        # the stand-in report has no "Class": counted as "other" (cooldown lifted for both kinds)
+        self.assertEqual((g.tmp / "trivy-report" / "blocking-kinds.txt").read_text().split(), ["other"])
+
+
 class ZapRules(unittest.TestCase):
     def test_rules_file_has_reasons(self):
         prev = ""

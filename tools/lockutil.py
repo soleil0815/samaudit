@@ -20,6 +20,10 @@ Command line (used by tools/update-locks.sh and the GitHub workflows):
   lockutil.py eol PRODUCT NAME DATE_JSON [TODAY]     -> ok / notice / fail for an end-of-life date
   lockutil.py select REQUIREMENTS_TXT NAME...        -> only the blocks (with hashes) of these packages
   lockutil.py without REQUIREMENTS_TXT NAME...       -> the lock file without these packages
+  lockutil.py new-hashes OLD_TXT NEW_TXT             -> packages whose version stayed but which got new files
+                                                        (hashes) – a hijacked account can add a file to an old
+                                                        release; the cooldown only looks at new versions
+  lockutil.py later-snapshot OLD NEW                 -> the later of two Debian snapshot stamps (never backwards)
 """
 from __future__ import annotations
 
@@ -61,6 +65,32 @@ def upper_bound(name: str, version: str) -> str | None:
     if rel[0] == 0:
         return f"0.{rel[1] + 1}"
     return f"{rel[0] + 1}"
+
+
+def lock_hashes(text: str) -> dict[str, tuple[str, set[str]]]:
+    """name -> (version, sha256 hashes) of a pip lock file with --generate-hashes."""
+    out: dict[str, tuple[str, set[str]]] = {}
+    for block in re.split(r"\n(?=[A-Za-z0-9])", text):
+        m = re.match(r"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s;\\]+)", block)
+        if m:
+            out[normalize(m.group(1))] = (m.group(2), set(re.findall(r"--hash=sha256:([0-9a-f]{64})", block)))
+    return out
+
+
+def new_hashes(old_text: str, new_text: str) -> list[str]:
+    """Packages with the same version as before but files (hashes) that were not there before."""
+    old, new = lock_hashes(old_text), lock_hashes(new_text)
+    out = []
+    for name, (ver, hashes) in sorted(new.items()):
+        if name in old and old[name][0] == ver and hashes - old[name][1]:
+            out.append(f"{name}=={ver}: {len(hashes - old[name][1])} new file(s)")
+    return out
+
+
+def later_snapshot(old: str, new: str) -> str:
+    """Debian snapshot stamps (YYYYMMDDTHHMMSSZ) compare as text; an unreadable old value never wins."""
+    ok = re.compile(r"^\d{8}T\d{6}Z$")
+    return old if ok.match(old or "") and old > new else new
 
 
 def parse_lock(text: str) -> dict[str, str]:
@@ -123,7 +153,8 @@ def within_bounds(old: dict[str, str], new: dict[str, str]) -> list[str]:
 
 # --------------------------------------------------------------------------- base image
 def uploaded_on_pypi(name: str, version: str) -> dt.datetime | None:
-    """Earliest upload time of a release on PyPI (None if unknown or not reachable)."""
+    """Latest upload time of a release on PyPI (None if unknown or not reachable): a file added later to a
+    release makes the release count as young again."""
     import urllib.request
     url = f"https://pypi.org/pypi/{name}/{version}/json"
     try:
@@ -134,7 +165,7 @@ def uploaded_on_pypi(name: str, version: str) -> dt.datetime | None:
     times = [u.get("upload_time_iso_8601") for u in data.get("urls") or [] if u.get("upload_time_iso_8601")]
     if not times:
         return None
-    return min(dt.datetime.fromisoformat(t.replace("Z", "+00:00")) for t in times)
+    return max(dt.datetime.fromisoformat(t.replace("Z", "+00:00")) for t in times)
 
 
 def too_young(old: dict[str, str], new: dict[str, str], days: int, uploaded=uploaded_on_pypi,
@@ -341,6 +372,11 @@ def main(argv: list[str]) -> int:
         for line in too_young(parse_lock(Path(args[0]).read_text(encoding="utf-8")),
                               parse_lock(Path(args[1]).read_text(encoding="utf-8")), int(args[2])):
             print(line)
+    elif cmd == "new-hashes":
+        for line in new_hashes(Path(args[0]).read_text(encoding="utf-8"), Path(args[1]).read_text(encoding="utf-8")):
+            print(line)
+    elif cmd == "later-snapshot":
+        print(later_snapshot(args[0], args[1]))
     elif cmd == "diff":
         sys.stdout.write(diff(Path(args[0]), Path(args[1])))
     elif cmd == "add-news":

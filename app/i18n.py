@@ -123,6 +123,16 @@ T: dict[str, dict[str, str]] = {
     # Scan error codes (scans.error)
     "err_domain_unreadable": {"de": "Das Domänenobjekt konnte nicht gelesen werden.", "en": "The domain object could not be read."},
     "err_aborted_restart": {"de": "Abgebrochen (Neustart)", "en": "Aborted (restart)"},
+    "err_smb_no_ntlm": {"de": "SYSVOL nicht gelesen: Kerberos war nicht möglich, und NTLM ist ausgeschaltet (LDAP_NTLM=false). "
+                               "Abhilfe: DC mit DNS-Namen in DC_HOSTS, Port 88 und Uhrzeit prüfen – oder bewusst LDAP_NTLM=true setzen.",
+                        "en": "SYSVOL not read: Kerberos was not possible and NTLM is switched off (LDAP_NTLM=false). "
+                              "Fix: check the DC's DNS name in DC_HOSTS, port 88 and the clock – or set LDAP_NTLM=true on purpose."},
+    "err_smb_kerberos_lost": {"de": "SYSVOL nicht gelesen: Kerberos hat mit diesem DC früher geklappt, jetzt nicht – kein Rückfall auf NTLM. "
+                                    "Port 88 und Uhrzeit prüfen.",
+                              "en": "SYSVOL not read: Kerberos worked with this DC before but not now – no fallback to NTLM. "
+                                    "Check port 88 and the clock."},
+    "kerberos_reason_no_ticket": {"de": "Für SYSVOL gab es kein Kerberos-Ticket (DC-Name in DC_HOSTS, Port 88, Uhrzeit, LDAP_KERBEROS).",
+                                  "en": "There was no Kerberos ticket for SYSVOL (DC name in DC_HOSTS, port 88, clock, LDAP_KERBEROS)."},
     "err_smb_missing": {"de": "smbprotocol fehlt: {arg}", "en": "smbprotocol missing: {arg}"},
     # Dashboard
     "hello": {"de": "Angemeldet als", "en": "Signed in as"},

@@ -227,7 +227,7 @@ class SmbToTheCheckedAddress(unittest.TestCase):
         fake_path.isfile = lambda p: False
         fake.path = fake_path
         with mock.patch.dict(sys.modules, {"smbclient": fake, "smbclient.path": fake_path}), \
-             mock.patch.object(settings, "smb_checks", True):
+             mock.patch.object(settings, "smb_checks", True), mock.patch.object(settings, "ldap_ntlm", True):
             res = sysvol.scan("10.0.10.1", "firma.local", "u@firma.local", "pw", [], {})
         self.assertEqual(seen["server"], "10.0.10.1")
         self.assertTrue(seen["require_signing"])
@@ -258,12 +258,12 @@ class Cooldown(unittest.TestCase):
         steps = {s.get("id"): s for s in wf["jobs"]["prepare"]["steps"] if s.get("id")}
         self.assertIn("COOLDOWN_DAYS", steps["locks"]["env"])
         self.assertTrue(steps["trivy"]["continue-on-error"])
-        self.assertIn("COOLDOWN_DAYS=0", steps["relock"]["run"])
+        self.assertIn('COOLDOWN_DAYS="$py"', steps["relock"]["run"])
         self.assertIn("trivy2", steps["upload"]["if"])
         dep = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
         self.assertGreaterEqual(dep["updates"][0]["cooldown"]["default-days"], 7)
         sh = (ROOT / "tools/update-locks.sh").read_text(encoding="utf-8")
-        self.assertIn('date -u -d "-$COOLDOWN_DAYS days"', sh)
+        self.assertIn('date -u -d "-$COOLDOWN_DEBIAN_DAYS days"', sh)
 
 
 class WebApproval(unittest.TestCase):

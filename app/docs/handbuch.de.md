@@ -159,7 +159,7 @@ Alle Einstellungen stehen in der Datei `.env` (Vorlage mit Erklärungen: `.env.e
 | `DC_HOSTS` | `DOMAIN_FQDN` | feste DCs, mit `;` getrennt |
 | `PIN_NEW_DC` | `approve` | weiterer DC mit selbst ausgestelltem Zertifikat nur nach Freigabe (`auto` = sofort vertrauen) |
 | `LDAP_KERBEROS` | `true` | Windows-DC ohne Zertifikat: per Kerberos auf Port 389 anmelden (verschlüsselt); nie für einen DC, der schon ein Zertifikat hatte; auch für SYSVOL |
-| `LDAP_NTLM` | `false` | Notlösung ohne Kerberos: per NTLM auf Port 389 (verschlüsselt, DC nicht geprüft) |
+| `LDAP_NTLM` | `false` | Notlösung ohne Kerberos: per NTLM auf Port 389 (verschlüsselt, DC nicht geprüft); auch für SYSVOL – ohne sie und ohne Kerberos sind die SYSVOL-Prüfungen „nicht prüfbar“ |
 | `ALLOWED_GROUPS` | `SAMAUDIT-Users` und `SAMAUDIT-Benutzer` | Prüfer-Gruppe(n); ohne Einstellung gelten beide Namen |
 | `DENIED_GROUPS` | – | zusätzlich gesperrte Gruppen |
 | `PUBLIC_HOSTNAME` | – | Name, unter dem SAMAUDIT aufgerufen wird |
@@ -231,7 +231,7 @@ Zusätzlich wird das veröffentlichte Image täglich gescannt, und jede Woche wi
 | *Security update: versions not determinable* / *Build failed* | Meist kurzzeitig eine Quelle nicht erreichbar – Lauf neu starten. Bleibt er rot, prüfen lassen. |
 | *Tests in the image failed* | Eine neue Paketversion passt nicht – prüfen lassen. |
 | Unterbau bald / jetzt anheben | Wechsel auf die nächste Python- bzw. Debian-Version planen und bewusst durchführen (`tools/lock-policy.env`, `tools/update-locks.sh --major`, neue Programmversion). |
-| Täglicher Scan rot | Behebbare Schwachstelle im veröffentlichten Image, deren befristete Ausnahme abgelaufen ist – Sicherheitsupdate von Hand starten, sonst wie bei Trivy. |
+| Täglicher Scan rot | Behebbare HIGH/CRITICAL-Schwachstelle im veröffentlichten Image (der tägliche Scan kennt keine befristete Ausnahme) – Patchday abwarten oder Sicherheitsupdate von Hand starten, sonst wie bei Trivy. |
 
 ### Ausgehende Verbindungen
 

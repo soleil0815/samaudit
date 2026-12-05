@@ -12,7 +12,8 @@
 #                                    locks/os-packages.txt
 #   COOLDOWN_DAYS=7 (environment)    only take Python releases and the Debian snapshot that are at least
 #                                    this many days old (0 = newest; the security update falls back to 0
-#                                    when Trivy reports fixable findings)
+#                                    only for the kind of package Trivy reports fixable findings in)
+#   COOLDOWN_DEBIAN_DAYS (env.)      the same for the Debian snapshot alone (default: COOLDOWN_DAYS)
 #
 # Changes: Dockerfile (ARG PYTHON_IMAGE, ARG DEBIAN_SNAPSHOT), requirements.txt,
 #          requirements-dev.txt, requirements-build.txt, locks/os-packages.txt. Review them with "git diff".
@@ -22,11 +23,13 @@ cd "$(dirname "$0")/.."
 
 MAJOR=0; BUILD=1; COOLDOWN_DAYS="${COOLDOWN_DAYS:-0}"
 [[ "$COOLDOWN_DAYS" =~ ^[0-9]{1,3}$ ]] || { echo "COOLDOWN_DAYS must be a number of days" >&2; exit 2; }
+COOLDOWN_DEBIAN_DAYS="${COOLDOWN_DEBIAN_DAYS:-$COOLDOWN_DAYS}"
+[[ "$COOLDOWN_DEBIAN_DAYS" =~ ^[0-9]{1,3}$ ]] || { echo "COOLDOWN_DEBIAN_DAYS must be a number of days" >&2; exit 2; }
 for a in "$@"; do
   case "$a" in
     --major) MAJOR=1 ;;
     --no-build) BUILD=0 ;;
-    -h|--help) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
@@ -45,8 +48,11 @@ digest="$(docker buildx imagetools inspect "python:$tag" --format '{{json .Manif
 image="python:$tag@$digest"
 echo "base image:      $image"
 
-# 2) Debian packages: state of snapshot.debian.org at the start of the day, COOLDOWN_DAYS ago (UTC)
-snapshot="$(date -u -d "-$COOLDOWN_DAYS days" +%Y%m%dT000000Z)"
+# 2) Debian packages: state of snapshot.debian.org at the start of the day, COOLDOWN_DEBIAN_DAYS ago (UTC) –
+#    never older than the snapshot in use (a manual run with cooldown after a run without must not go back)
+snapshot="$(date -u -d "-$COOLDOWN_DEBIAN_DAYS days" +%Y%m%dT000000Z)"
+old_snapshot="$(sed -n 's/^ARG DEBIAN_SNAPSHOT=//p' Dockerfile | head -n1)"
+snapshot="$(python3 tools/lockutil.py later-snapshot "$old_snapshot" "$snapshot")"
 echo "Debian snapshot: $snapshot"
 
 # 3) Python packages: resolve inside the new base image (same Python version as at runtime)
@@ -118,7 +124,14 @@ fi
   cat "$work/requirements-build.txt"
 } > "$work/requirements-build.final"
 
-# 4) never leave the bounds silently
+# 4) never leave the bounds silently; report new files of unchanged versions (not covered by the cooldown)
+for f in "" "-dev" "-build"; do
+  old="$work/old-requirements.txt"; [ "$f" = "-dev" ] && old="$work/old-dev.txt"
+  [ "$f" = "-build" ] && old="$work/old-build.txt"
+  nh="$(python3 tools/lockutil.py new-hashes "$old" "$work/requirements$f.final")"
+  [ -z "$nh" ] || echo "::warning title=New files for an unchanged version::requirements$f.txt: $(printf '%s' "$nh" | tr '\n' ';') – check on PyPI before publishing"
+done
+
 if [ "$MAJOR" = 0 ]; then
   python3 tools/lockutil.py check-bounds "$work/old-requirements.txt" "$work/requirements.final" \
     || { echo "lock update would leave the version bounds (see above) – aborted" >&2; exit 1; }

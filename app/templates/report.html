@@ -70,7 +70,7 @@
 {% endif %}
 {% if ov.warnings or ov.sysvol.status == 'error' %}
 <div class="alert warn u-mt18"><b>{{ t('warnings', lang) }}:</b>
-  {% if ov.sysvol.status == 'error' %}{{ t('sysvol_status', lang) }}: {{ tv(ov.sysvol.error, lang) }}. {% endif %}
+  {% if ov.sysvol.status == 'error' %}{{ t('sysvol_status', lang) }}: {{ tv(ov.sysvol.error, lang) }}{% set kr = 'kerberos_reason_' ~ (ov.sysvol.kerberos_error or '') %}{% if ov.sysvol.kerberos_error and t(kr, lang) != kr %} ({{ t('kerberos_reason_title', lang) }}: {{ t(kr, lang) }}){% endif %}. {% endif %}
   {% for w in ov.warnings %}{{ w }}{% if not loop.last %}; {% endif %}{% endfor %}
 </div>
 {% endif %}

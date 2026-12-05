@@ -402,9 +402,10 @@ class SmbWithKerberos(unittest.TestCase):
     def setUp(self):
         ldapseal.reset_state()
 
-    def _scan(self, fail=False, krb=KRB):
+    def _scan(self, fail=False, krb=KRB, ntlm=True):
         seen: list = []
-        with mock.patch.dict(sys.modules, _smb_standin(seen, fail)), mock.patch.object(sysvol.settings, "smb_checks", True):
+        with mock.patch.dict(sys.modules, _smb_standin(seen, fail)), mock.patch.object(sysvol.settings, "smb_checks", True), \
+             mock.patch.object(sysvol.settings, "ldap_ntlm", ntlm):
             res = sysvol.scan("10.0.10.5", "firma.local", "anna@firma.local", "pw", [], {}, kerberos=krb)
         return res, seen
 
@@ -436,6 +437,16 @@ class SmbWithKerberos(unittest.TestCase):
         res, seen = self._scan(krb=None)
         self.assertEqual(res["auth"], "ntlm")
         self.assertEqual(seen[0][1]["auth_protocol"], "ntlm")
+
+    def test_no_ntlm_for_smb_unless_switched_on(self):
+        # Audit 12/2026: LDAP_NTLM=false also means no NTLM for SYSVOL – the SYSVOL rules say "not checkable"
+        res, seen = self._scan(fail=True, ntlm=False)
+        self.assertEqual(res["status"], "error")
+        self.assertEqual(res["error"], "@err_smb_no_ntlm")
+        self.assertEqual(res["kerberos_error"], "spn")
+        self.assertEqual([s for s in seen if s[1]["auth_protocol"] == "ntlm"], [])
+        res, seen = self._scan(krb=None, ntlm=False)
+        self.assertEqual((res["status"], res["kerberos_error"], seen), ("error", "no_ticket", []))
 
 
 def _get(path: str, query: str = "") -> tuple[int, str]:
