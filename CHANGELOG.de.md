@@ -6,6 +6,7 @@ Programmversionen. Die monatlichen Sicherheitsupdates am Patchday, dem zweiten D
 
 ## 2.7.3 – Code-Audit 12/2026
 
+- **Pakete:** Debian-Stand auf den 4.12. angehoben (gleiches Debian 13): OpenSSL 3.5.10 behebt zwei Lücken der Stufe HIGH (CVE-2026-107494, CVE-2026-124709), zstd eine weitere (CVE-2026-124851).
 - **Kein Port 389 nach einem Zertifikat:** Ein DC, der sich mit Zertifikat ausgewiesen hat (gemerkt – auch unter einer anderen Adresse desselben Namens – oder `LDAP_CERT_MODE=verify`), wird nicht mehr per Kerberos oder NTLM auf Port 389 angesprochen, wenn sein LDAPS/StartTLS fehlt. Ohne Keytab beweist Kerberos den DC nicht: Wer im Netz LDAPS sperrt und mit einem eigenen KDC antwortet, könnte sonst jedes Kennwort annehmen. Neue Meldung „DC bietet kein LDAPS mehr an“; wurde das Zertifikat absichtlich entfernt: `python -m app.pins reset`.
 - **„Kein NTLM nach Kerberos“ gilt auch nach Neustart:** Die DCs, mit denen Kerberos geklappt hat (LDAP und SYSVOL), stehen jetzt in der Datenbank statt nur im Arbeitsspeicher.
 - **DC-Freigabe:** Ein alter wartender Eintrag kann ein inzwischen gemerktes DC-Zertifikat nicht mehr ersetzen; Freigabe in der Weboberfläche nur mit dem angezeigten Fingerabdruck; „Verwerfen“ steht im Aktivitätsprotokoll, die Freigabe mit IP-Adresse.
