@@ -271,8 +271,8 @@ def open_connection(bind_name: str, password: str, keep_ticket: bool = False):
                 # error just now): someone who blocks LDAPS/StartTLS on purpose could otherwise answer with an own
                 # KDC or accept any NTLM response – without a keytab, Kerberos does not prove the DC to SAMAUDIT.
                 if cert_failed or _tls_proven(host, pin_key):
-                    if last_err is not None and last_err.code == "tls_failed":
-                        last_err = AuthError("tls_downgrade", pin_key)
+                    if last_err is not None and last_err.code == "tls_failed" and settings.ldap_cert_mode != "verify":
+                        last_err = AuthError("tls_downgrade", pin_key)   # it had a pinned certificate before
                     continue
                 ntlm_ok = settings.ldap_ntlm
                 if not settings.ldap_kerberos and not ntlm_ok:
@@ -320,7 +320,10 @@ def open_connection(bind_name: str, password: str, keep_ticket: bool = False):
                 else:
                     last_err = AuthError("dc_unreachable", f"{pin_key}: {text}")
             except lexc.LDAPException as e:
-                last_err = AuthError("bind_failed", f"{pin_key}: {e}")
+                if type(e).__name__ == "LDAPStartTLSError":    # the DC refuses StartTLS (no certificate)
+                    last_err = AuthError("tls_failed", f"{pin_key}: {e}")
+                else:
+                    last_err = AuthError("bind_failed", f"{pin_key}: {e}")
             except OSError as e:
                 last_err = AuthError("dc_unreachable", f"{pin_key}: {e}")
     raise last_err or AuthError("dc_unreachable", "no DC configured")

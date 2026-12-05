@@ -625,6 +625,8 @@ async def pin_reset(request: Request):
         host = (form.get("host") or "").strip()
         if host:
             db.delete_pins(host)
+            from . import ldapseal
+            ldapseal.forget_seen(host)
             db.audit("act_pin_reset", request.state.sess.user, client_ip(request), host)
     return RedirectResponse("/connection", status_code=303)
 

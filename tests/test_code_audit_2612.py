@@ -221,6 +221,23 @@ class KerberosSeenSurvivesRestart(Base):
         self.assertEqual(diag.KV_POLICY["kerberos_dcs"], "sensitive")
 
 
+class KerberosSeenAfterRestartAndReset(Base):
+    def test_no_ntlm_after_restart_and_reset_forgets(self):
+        from app import kerberos as krb
+        ldapseal.reset_state()
+        db.set_kv(ldapseal.SEEN_LDAP, "dc01.firma.local")      # written by an earlier process
+        made = []
+        with mock.patch.object(krb, "new_ticket", side_effect=OSError("port 88 blocked")), \
+             mock.patch.object(krb, "destroy_ticket"), mock.patch.object(krb, "credential_error", return_value=None), \
+             mock.patch.object(ldapseal, "_client_context", side_effect=lambda *a: made.append(a)):
+            with self.assertRaises(ldapseal.SealError):
+                ldapseal._start("pw", "dc01.firma.local",
+                                {"principal": "anna@FIRMA.LOCAL", "target": "dc01.firma.local"}, "FIRMA\\anna")
+        self.assertEqual(made, [], "no NTLM context")
+        ldapseal.forget_seen("dc01.firma.local [10.0.10.1]")
+        self.assertFalse(ldapseal.kerberos_seen("dc01.firma.local"))
+
+
 class DiagOlderScanDc(Base):
     def test_dc_of_an_older_scan_is_replaced(self):
         _scan({"TRS-01": "fail"}, overview={"fqdn": "firma.local", "dc_host": "ad-alt.corp-intern.de",
@@ -260,10 +277,14 @@ class CooldownVisible(unittest.TestCase):
 
 class ZapRules(unittest.TestCase):
     def test_rules_file_has_reasons(self):
+        prev = ""
         for line in (ROOT / ".zap/rules.tsv").read_text(encoding="utf-8").splitlines():
             if line and not line.startswith("#"):
-                rid, action, why = line.split("\t")
-                self.assertTrue(rid.isdigit() and action == "IGNORE" and len(why) > 20)
+                rid, action, arg = line.split("\t")
+                self.assertTrue(rid.isdigit() and action in ("IGNORE", "OUTOFSCOPE"))
+                # IGNORE carries its reason, OUTOFSCOPE (only some URLs) has it in the comment line above
+                self.assertTrue(len(arg) > 20 if action == "IGNORE" else prev.startswith(f"# {rid} "))
+            prev = line
 
 
 if __name__ == "__main__":

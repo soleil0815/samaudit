@@ -69,8 +69,9 @@ class Settings:
         nd = os.environ.get("PIN_NEW_DC", "").strip().lower()
         self.pin_new_dc = nd if nd in ("approve", "auto") else "approve"
         # Windows DCs without a certificate: port 389, encrypted after the bind ("sign and seal"), when neither
-        # LDAPS nor StartTLS works. Kerberos (default on): the DC proves its identity – needs the DC's DNS name in
-        # DC_HOSTS, port 88 and the right time. Also used for SMB (SYSVOL) when possible.
+        # LDAPS nor StartTLS works. Kerberos (default on): encrypted, but without a keytab it does not prove the DC,
+        # so never for a DC that already proved itself with a certificate – needs the DC's DNS name in DC_HOSTS,
+        # port 88 and the right time. Also used for SMB (SYSVOL) when possible.
         self.ldap_kerberos = _bool("LDAP_KERBEROS", True)
         # NTLM as the last resort: encrypted too, but the DC is not authenticated – therefore only when switched on,
         # never for a DC that already had a pinned certificate and never after Kerberos worked with that DC.

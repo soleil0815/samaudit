@@ -30,6 +30,7 @@ def _ldap3_standin() -> dict:
     lib, core, exc = (types.ModuleType(n) for n in ("ldap3", "ldap3.core", "ldap3.core.exceptions"))
     exc.LDAPException = type("LDAPException", (Exception,), {})
     exc.LDAPSocketOpenError = type("LDAPSocketOpenError", (exc.LDAPException,), {})
+    exc.LDAPStartTLSError = type("LDAPStartTLSError", (exc.LDAPException,), {})
     lib.core, core.exceptions = core, exc
     return {"ldap3": lib, "ldap3.core": core, "ldap3.core.exceptions": exc}
 
@@ -183,6 +184,16 @@ class LdapWithoutCertificate(unittest.TestCase):
         no_tls = ldapsrc.AuthError("tls_failed", "blocked")
         with mock.patch.object(settings, "ldap_cert_mode", "verify"):
             err, calls = self._run({"": no_tls, "starttls": no_tls})
+        self.assertEqual(getattr(err, "code", None), "tls_failed", "no claim about an earlier certificate")
+        self.assertNotIn("sasl", [c[0] for c in calls])
+
+    def test_refused_starttls_as_ldap3_raises_it(self):
+        # real ldap3 raises LDAPStartTLSError (not False) when the DC refuses StartTLS
+        if importlib.util.find_spec("ldap3") is None:
+            self.skipTest("ldap3 not installed")
+        from ldap3.core import exceptions as lexc
+        refused = lexc.LDAPStartTLSError("unavailable")
+        err, calls = self._run({"": ldapsrc.AuthError("tls_failed", "no TLS"), "starttls": refused}, pinned=True)
         self.assertEqual(getattr(err, "code", None), "tls_downgrade")
         self.assertNotIn("sasl", [c[0] for c in calls])
 

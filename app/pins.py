@@ -339,9 +339,14 @@ def _cli(argv: list[str]) -> int:
         if approve(argv[1], "cli"):
             print(f"{argv[1]}: certificate approved and pinned.")
             return 0
-        print(f"{argv[1]}: nothing waits for approval.")
+        if db.get_pin(argv[1]) is not None:
+            print(f"{argv[1]}: already pinned – nothing to approve (an old waiting entry was dropped).")
+        else:
+            print(f"{argv[1]}: nothing waits for approval.")
         return 1
     n = db.delete_pins(argv[1] if len(argv) > 1 else None)
+    from . import ldapseal
+    ldapseal.forget_seen(argv[1] if len(argv) > 1 else None)   # a fresh start also for "Kerberos worked"
     print(f"{n} pinned certificate(s) removed. They will be trusted again at the next sign-in.")
     return 0
 

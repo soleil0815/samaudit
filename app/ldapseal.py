@@ -146,6 +146,18 @@ def was_seen(key: str, name: str) -> bool:
     return name.strip().lower() in _seen_names(key)
 
 
+def forget_seen(host: str | None = None) -> None:
+    """Forget "Kerberos worked" for a DC (name or pin key "name [IP]") or for all – part of `pins reset`."""
+    name = (host or "").split(" [")[0].strip().lower()
+    from . import db
+    with _state_lock:
+        for key in (SEEN_LDAP, SEEN_SMB):
+            names = _seen_names(key)
+            keep = {n for n in names if name and n != name}
+            if keep != names:
+                db.set_kv(key, ",".join(sorted(keep)))
+
+
 def reset_state() -> None:
     from . import db
     with _state_lock:
