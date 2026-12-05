@@ -101,6 +101,8 @@ Without `curl`: the two files are also attached to every [release](https://githu
 | **Scoring** | Four areas (stale objects, privileged accounts, trusts, anomalies), 0–100 points each. Overall score = highest area score. |
 | **Report** | Findings with explanation, remediation, PowerShell example, affected objects and references. Comparison with the previous scan (new / resolved). |
 | **Export** | PDF with cover page, summary, domain overview, all findings and appendix. |
+| **Troubleshooting** | Page **Connection → Test connection**: name resolution, ports, DC certificate and clock per DC, each with what to do (no password, changes nothing). Next to it the anonymous diagnostics package. |
+| **Interface** | German and English, light and dark, on phones with a folding menu. |
 | **Storage** | SQLite (WAL mode) in the `data` folder inside the SAMAUDIT folder. |
 
 ## LDAPS: automatic trust

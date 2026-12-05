@@ -375,7 +375,7 @@ td.nowrap { white-space: nowrap; }
 .rail-menu { display: contents; }     /* desktop: navigation and footer are part of the side rail as before */
 @media (max-width: 860px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
-  .menu-btn { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; min-height: 40px; padding: 8px 12px; border: 0; border-radius: var(--r-pill); background: var(--rack-2); color: var(--rack-ink); font: 600 14px/1 var(--f-body); cursor: pointer; }
+  .js .menu-btn { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; min-height: 40px; padding: 8px 12px; border: 0; border-radius: var(--r-pill); background: var(--rack-2); color: var(--rack-ink); font: 600 14px/1 var(--f-body); cursor: pointer; }
   .menu-btn svg { width: 20px; height: 20px; }
   .rail-menu { display: flex; flex-direction: column; gap: 10px; width: 100%; }
   .js .rail:not(.open) .rail-menu { display: none; }

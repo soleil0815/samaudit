@@ -179,6 +179,7 @@ jobs:
           echo "::notice title=Cooldown lifted::Trivy reports fixable findings ($(tr '\n' ' ' <<< "$kinds")) – Python cooldown $py days, Debian $deb days."
           git checkout -- Dockerfile requirements.txt requirements-dev.txt requirements-build.txt locks/os-packages.txt
           COOLDOWN_DAYS="$py" COOLDOWN_DEBIAN_DAYS="$deb" tools/update-locks.sh > "$RUNNER_TEMP/locks0.log" 2>&1 || { tail -30 "$RUNNER_TEMP/locks0.log"; exit 1; }
+          cat "$RUNNER_TEMP/locks0.log"     # warnings (e.g. new files for an unchanged version) reach the run
           python3 tools/lockutil.py diff "$RUNNER_TEMP/old" . > "$RUNNER_TEMP/changes.md"
           { echo "## Changed packages (without cooldown)"; cat "$RUNNER_TEMP/changes.md"; } >> "$GITHUB_STEP_SUMMARY"
       - id: verify2

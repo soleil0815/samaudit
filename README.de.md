@@ -100,6 +100,8 @@ Ohne `curl`: Die beiden Dateien hängen auch an jedem [Release](https://github.c
 | **Bewertung** | Vier Bereiche (Veraltete Objekte, Privilegierte Konten, Vertrauensstellungen, Anomalien), je 0–100 Punkte. Gesamtwert = höchster Bereichswert. |
 | **Bericht** | Befunde mit Erklärung, Maßnahme, PowerShell-Beispiel, betroffenen Objekten und Quellen. Vergleich mit dem vorherigen Scan (neu / behoben). |
 | **Export** | PDF mit Deckblatt, Zusammenfassung, Domänenüberblick, allen Befunden und Anhang. |
+| **Fehlersuche** | Seite **Verbindung → Verbindung testen**: Namensauflösung, Ports, DC-Zertifikat und Uhrzeit je DC, mit Hinweis, was zu tun ist (ohne Kennwort, ändert nichts). Daneben das anonyme Diagnosepaket. |
+| **Bedienung** | Deutsch und Englisch, hell und dunkel, auf dem Handy mit einklappbarem Menü. |
 | **Speicher** | SQLite (WAL-Modus) im Ordner `data` im SAMAUDIT-Ordner. |
 
 ## LDAPS: automatisches Vertrauen

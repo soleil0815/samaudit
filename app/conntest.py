@@ -15,6 +15,7 @@ import logging
 import socket
 import ssl
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from .config import settings
@@ -44,38 +45,59 @@ def _port(addr: str, port: int) -> str:
         return "error"
 
 
+def _handshake(host: str, addr: str, ctx: ssl.SSLContext) -> list[bytes]:
+    from . import pins
+    with socket.create_connection((addr, 636), timeout=TIMEOUT) as raw, ctx.wrap_socket(raw, server_hostname=host) as s:
+        return pins.peer_chain(s)
+
+
 def _certificate(host: str, addr: str, pin_key: str) -> dict:
-    """TLS handshake on 636 without trusting anything, then compare with the pinned certificate (read only)."""
+    """TLS on 636, judged like the sign-in judges it (LDAP_CERT_MODE) – but read only: no pin is written."""
     from . import db, pins
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE                   # only looking – the comparison with the pin is below
+    ctx.verify_mode = ssl.CERT_NONE                   # first only looking – judged below
     try:
-        with socket.create_connection((addr, 636), timeout=TIMEOUT) as raw, \
-                ctx.wrap_socket(raw, server_hostname=host) as s:
-            chain = pins.peer_chain(s)
+        chain = _handshake(host, addr, ctx)
     except (OSError, ssl.SSLError):
         return _item("ct_cert", "warn", "", "ct_hint_no_tls")
     if not chain:
         return _item("ct_cert", "warn", "", "ct_hint_no_tls")
     try:
-        certs = [pins._load(c) for c in chain]
+        path = pins.verified_prefix(chain)            # only the part that is really signed in a row
     except Exception:  # noqa: BLE001
         return _item("ct_cert", "fail", "", "ct_hint_cert_unreadable")
-    leaf = certs[0]
+    leaf, anchor = path[0], path[-1]
     days = (leaf.not_valid_after_utc - dt.datetime.now(dt.timezone.utc)).days
-    fps = {pins.fingerprint(c) for c in certs}
-    pinned = db.get_pin(pin_key) or next(iter(db.family_pins(host)), None)
-    if settings.ldap_cert_mode == "auto":
-        if pinned is None:
-            return _item("ct_cert", "info", f"{days}", "ct_hint_cert_new")
-        if pinned["fingerprint"] not in fps:
-            try:
-                ok = pins._issued_by(certs[-1], pins._load(pinned["der"]))
-            except Exception:  # noqa: BLE001
-                ok = False
-            if not ok:
+    mode = settings.ldap_cert_mode
+    if mode == "trust":
+        return _item("ct_cert", "info", f"{days}", "ct_hint_cert_trust")
+    if mode == "verify":
+        vctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        vctx.check_hostname = False
+        vctx.verify_mode = ssl.CERT_REQUIRED
+        try:
+            import os
+            if settings.ldap_ca_file and os.path.isfile(settings.ldap_ca_file):
+                vctx.load_verify_locations(settings.ldap_ca_file)
+            else:
+                vctx.load_default_certs()
+            _handshake(host, addr, vctx)
+        except (OSError, ssl.SSLError):
+            return _item("ct_cert", "fail", f"{days}", "ct_hint_cert_ca")
+    else:
+        fp = pins.fingerprint(anchor)
+        pin = db.get_pin(pin_key)
+        if pin is not None:
+            if not pins._anchor_matches(pin, fp, path, anchor):
                 return _item("ct_cert", "fail", f"{days}", "ct_hint_cert_changed")
+        else:
+            family = db.family_pins(host)
+            if not family:
+                return _item("ct_cert", "info", f"{days}", "ct_hint_cert_new")
+            if not any(pins._anchor_matches(p, fp, path, anchor) for p in family):
+                # another DC behind the same name: the sign-in decides (same CA / approval) – not an error here
+                return _item("ct_cert", "info", f"{days}", "ct_hint_cert_other_dc")
     if days < 0:
         return _item("ct_cert", "fail", f"{days}", "ct_hint_cert_expired")
     if days < 30:
@@ -124,10 +146,15 @@ def _one(host: str) -> dict:
     except OSError:
         items.append(_item("ct_dns", "fail", "", "ct_hint_dns"))
         return out
-    items.append(_item("ct_dns", "ok", ", ".join(addrs[:4]) + (" …" if len(addrs) > 4 else "")))
     addr = addrs[0]
+    shown = ", ".join(addrs[:4]) + (" …" if len(addrs) > 4 else "")
+    if len(addrs) > 1:
+        shown += f" – {addr}"          # the address the ports, certificate and clock below were tested on
+    items.append(_item("ct_dns", "ok", shown, "ct_hint_dns_more" if len(addrs) > 1 else ""))
     pin_key = host if len(addrs) == 1 else f"{host} [{addr}]"
     ports = {636: "ct_hint_636", 389: "ct_hint_389"}
+    if settings.ldap_port not in ports:
+        ports[settings.ldap_port] = "ct_hint_ldap_port"
     if settings.ldap_kerberos:
         ports[88] = "ct_hint_88"
     if settings.smb_checks:
@@ -136,7 +163,8 @@ def _one(host: str) -> dict:
         res = dict(zip(ports, ex.map(lambda p: _port(addr, p), ports), strict=True))
     for port, hint in ports.items():
         state = "ok" if res[port] == "ok" else ("warn" if port in (636, 88) else "fail")
-        items.append(_item(f"ct_port_{port}", state, res[port], "" if state == "ok" else hint))
+        key = f"ct_port_{port}" if port in (636, 389, 88, 445) else "ct_port_ldap"
+        items.append(_item(key, state, res[port], "" if state == "ok" else hint))
     if res[636] == "ok":
         items.append(_certificate(host, addr, pin_key))
     if res[389] == "ok":
@@ -158,18 +186,36 @@ def _demo() -> list[dict]:
             _item("ct_clock", "fail", "7.5 min", "ct_hint_clock_skew")]}]
 
 
-def run() -> list[dict] | None:
-    """Results per DC, or None if a test is already running."""
+MIN_INTERVAL = 10.0             # seconds between two real tests (repeated clicks get the last result)
+KEEP_SECONDS = 900              # the last result is shown on the Connection page for this long
+_last: dict = {}
+
+
+def run() -> tuple[list[dict] | None, bool]:
+    """(results per DC, ran) – ran=False: the result of a test a few seconds ago, or None if one is running."""
     if settings.demo_mode:
-        return _demo()
+        return _demo(), True
+    if _last and time.monotonic() - _last["at"] < MIN_INTERVAL:
+        return _last["results"], False
     if not _busy.acquire(blocking=False):
-        return None
+        return None, False
     try:
         hosts = settings.dc_hosts[:MAX_HOSTS]
         with ThreadPoolExecutor(max(1, len(hosts))) as ex:
-            return list(ex.map(_one, hosts))
+            results = list(ex.map(_one, hosts))
+        _last.update(at=time.monotonic(), results=results)
+        return results, True
     finally:
         _busy.release()
+
+
+def last() -> list[dict] | None:
+    """The last result while it is recent (shown after the redirect of the test form)."""
+    if settings.demo_mode:
+        return _demo()
+    if _last and time.monotonic() - _last["at"] < KEEP_SECONDS:
+        return _last["results"]
+    return None
 
 
 def summary(results: list[dict]) -> str:

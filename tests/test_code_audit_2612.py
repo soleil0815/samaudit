@@ -442,6 +442,28 @@ class SignInFlow(Base):
                      f"samaudit_lt={tok}")
         self.assertEqual(evil["headers"]["location"], "/")
 
+    def test_user_name_outside_latin1(self):
+        settings.demo_mode = True
+        _r, tok = self._token()
+        res = _post("/login", {"username": "Łukasz", "password": "x", "csrf_token": tok}, f"samaudit_lt={tok}")
+        self.assertEqual(res["status"], 303)
+        cookie = res["headers"]["set-cookie"].split("samaudit_lu=")[1].split(";")[0]
+        page = _get("/login", f"samaudit_lu={cookie}", "e=bad_credentials")
+        self.assertIn('value="Łukasz"', page["text"])
+
+    def test_error_page_has_the_security_headers(self):
+        import asyncio
+
+        from starlette.requests import Request as _Req
+
+        from app import main
+        req = _Req({"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": b"",
+                    "client": ("203.0.113.7", 1), "server": ("x", 1), "scheme": "http", "root_path": ""})
+        resp = asyncio.run(main._server_error(req, RuntimeError("x")))
+        self.assertEqual(resp.status_code, 500)
+        self.assertIn("frame-ancestors 'none'", resp.headers.get("content-security-policy", ""))
+        self.assertEqual(resp.headers.get("cache-control"), "no-store")
+
     def test_unknown_page_has_the_normal_layout(self):
         r = _get("/gibt-es-nicht")
         self.assertEqual(r["status"], 404)
@@ -458,8 +480,32 @@ class ConnectionTest(Base):
         self.assertEqual(bad["status"], 400)
         self.assertEqual(_audit_rows("act_conn_test"), before)
         r = _post("/connection/test", {"csrf": s.csrf}, f"samaudit_sid={s.sid}")
-        self.assertEqual(r["status"], 200)
+        self.assertEqual((r["status"], r["headers"]["location"]), (303, "/connection?test=1#test"), "redirect after POST")
         self.assertEqual(_audit_rows("act_conn_test"), before + 1)
+        page = _get("/connection", f"samaudit_sid={s.sid}", "test=1")
+        self.assertIn("ct-table", page["text"])
+
+    def test_repeated_clicks_get_the_last_result(self):
+        from app import conntest
+        conntest._last.clear()
+        calls = []
+        with mock.patch.object(conntest, "_one", side_effect=lambda h: calls.append(h) or {"host": h, "items": []}), \
+             mock.patch.multiple(settings, demo_mode=False, dc_hosts=["dc01.firma.local"]):
+            self.assertTrue(conntest.run()[1])
+            self.assertFalse(conntest.run()[1])
+        self.assertEqual(calls, ["dc01.firma.local"])
+        conntest._last.clear()
+
+    def test_another_dc_behind_the_name_is_no_alarm(self):
+        from app import conntest, pins
+        from tests.test_dc_approval_ntlm import self_signed
+        db.delete_pins()
+        pins.check("samba.lan [10.0.1.1]", [self_signed("samba.lan")])
+        with mock.patch("ssl.SSLContext.wrap_socket"), mock.patch("socket.create_connection"), \
+             mock.patch.object(pins, "peer_chain", return_value=[self_signed("dc2.samba.lan")]), \
+             mock.patch.object(settings, "ldap_cert_mode", "auto"):
+            item = conntest._certificate("samba.lan", "10.0.1.2", "samba.lan [10.0.1.2]")
+        self.assertEqual((item["state"], item["hint"]), ("info", "ct_hint_cert_other_dc"))
 
     def test_one_dc_states_and_hints(self):
         import socket as _s

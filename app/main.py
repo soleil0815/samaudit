@@ -10,7 +10,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 from datetime import datetime
-from urllib.parse import parse_qs, urlencode
+from urllib.parse import parse_qs, quote, unquote, urlencode
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -240,7 +240,7 @@ async def login_page(request: Request):
     resp = render(request, "login.html", {"token": token, "error": f"err_{err}" if err and f"err_{err}" in T else None,
                                           "kerberos_reason": reason if f"kerberos_reason_{reason}" in T else "",
                                           "config_problems": settings.validate(),
-                                          "last_user": (request.cookies.get(LAST_USER_COOKIE) or "")[:80] if err else "",
+                                          "last_user": unquote(request.cookies.get(LAST_USER_COOKIE) or "")[:80] if err else "",
                                           "next": safe_next(request.query_params.get("next"))})
     resp.set_cookie(LOGIN_COOKIE, token, httponly=True, secure=settings.cookie_secure, samesite="strict", max_age=900)
     return resp
@@ -256,7 +256,7 @@ def _login_again(err: str, username: str, nxt: str, reason: str = "") -> Respons
         q["next"] = nxt
     resp = RedirectResponse("/login?" + urlencode(q), status_code=303)
     if username:
-        resp.set_cookie(LAST_USER_COOKIE, username[:80], httponly=True, secure=settings.cookie_secure,
+        resp.set_cookie(LAST_USER_COOKIE, quote(username[:80], safe=""), httponly=True, secure=settings.cookie_secure,
                         samesite="strict", max_age=300, path="/login")
     return resp
 
@@ -580,8 +580,11 @@ async def help_page(request: Request):
 
 @require
 async def connection_page(request: Request):
+    from . import conntest
     msg = request.query_params.get("c")
-    return _connection(request, cert_msg=msg if msg in ("cert_uploaded", "cert_removed") else None)
+    test = conntest.last() if request.query_params.get("test") == "1" else None
+    return _connection(request, cert_msg=msg if msg in ("cert_uploaded", "cert_removed") else None, test=test,
+                       test_busy=request.query_params.get("test") == "busy")
 
 
 def _connection(request: Request, cert_msg: str | None = None, cert_err: str | None = None, status: int = 200,
@@ -602,11 +605,13 @@ async def connection_test(request: Request):
     form = await form_of(request)
     if not await check_csrf(request, form):
         return _connection(request, cert_err=t("err_csrf", lang_of(request)), status=400)
-    results = await run_in_threadpool(conntest.run)
+    results, ran = await run_in_threadpool(conntest.run)
     if results is None:
-        return _connection(request, test_busy=True)
-    db.audit("act_conn_test", request.state.sess.user, client_ip(request), conntest.summary(results))
-    return _connection(request, test=results)
+        return RedirectResponse("/connection?test=busy#test", status_code=303)
+    if ran:
+        db.audit("act_conn_test", request.state.sess.user, client_ip(request), conntest.summary(results))
+    # redirect after the POST: reloading the page shows the result again instead of testing again
+    return RedirectResponse("/connection?test=1#test", status_code=303)
 
 
 @require
@@ -682,26 +687,30 @@ async def pin_reset(request: Request):
 # Middleware & App
 # ---------------------------------------------------------------------------
 
+def harden(request: Request, resp: Response) -> Response:
+    """Security headers – for every answer, also the error page of the 500 handler (outside the middleware)."""
+    h = resp.headers
+    h["X-Frame-Options"] = "DENY"
+    h["X-Content-Type-Options"] = "nosniff"
+    h["Referrer-Policy"] = "same-origin"
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    # everything comes from this server: no cross-origin windows, embedding or reading of responses (ZAP 90004)
+    h["Cross-Origin-Opener-Policy"] = "same-origin"
+    h["Cross-Origin-Resource-Policy"] = "same-origin"
+    h["Cross-Origin-Embedder-Policy"] = "require-corp"
+    h["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' data:; style-src 'self'; "
+                                    "script-src 'self'; font-src 'self'; frame-ancestors 'none'; "
+                                    "form-action 'self'; base-uri 'none'")
+    if settings.cookie_secure:
+        h["Strict-Transport-Security"] = "max-age=31536000"
+    if not request.url.path.startswith("/static/"):
+        h["Cache-Control"] = "no-store"  # never cache reports, activity log or connection data in the browser
+    return resp
+
+
 class SecurityHeaders(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
-        resp = await call_next(request)
-        h = resp.headers
-        h["X-Frame-Options"] = "DENY"
-        h["X-Content-Type-Options"] = "nosniff"
-        h["Referrer-Policy"] = "same-origin"
-        h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        # everything comes from this server: no cross-origin windows, embedding or reading of responses (ZAP 90004)
-        h["Cross-Origin-Opener-Policy"] = "same-origin"
-        h["Cross-Origin-Resource-Policy"] = "same-origin"
-        h["Cross-Origin-Embedder-Policy"] = "require-corp"
-        h["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' data:; style-src 'self'; "
-                                        "script-src 'self'; font-src 'self'; frame-ancestors 'none'; "
-                                        "form-action 'self'; base-uri 'none'")
-        if settings.cookie_secure:
-            h["Strict-Transport-Security"] = "max-age=31536000"
-        if not request.url.path.startswith("/static/"):
-            h["Cache-Control"] = "no-store"  # never cache reports, activity log or connection data in the browser
-        return resp
+        return harden(request, await call_next(request))
 
 
 def _purge():
@@ -787,9 +796,9 @@ async def _not_found(request: Request, exc: Exception) -> Response:
 async def _server_error(request: Request, exc: Exception) -> Response:
     """Unexpected error: a readable page (details only in the server log – never on the page)."""
     try:
-        return render(request, "error.html", {"msg": "server_error", "hint": "server_error_hint"}, 500)
+        return harden(request, render(request, "error.html", {"msg": "server_error", "hint": "server_error_hint"}, 500))
     except Exception:  # noqa: BLE001 – the error page itself must never fail
-        return PlainTextResponse("Internal Server Error", status_code=500)
+        return harden(request, PlainTextResponse("Internal Server Error", status_code=500))
 
 
 app = Starlette(routes=routes, middleware=[Middleware(SecurityHeaders)], lifespan=lifespan,

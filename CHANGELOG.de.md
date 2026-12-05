@@ -15,6 +15,13 @@ Programmversionen. Die monatlichen Sicherheitsupdates am Patchday, dem zweiten D
 - **Konfigurationsprüfung:** `LDAP_SSL=false` und `LDAP_STARTTLS=false` mit eingeschaltetem Kerberos/NTLM gilt nicht mehr als Konfigurationsfehler.
 - **Diagnosepaket:** DC-Namen aus älteren Scans und von wartenden DCs werden ebenfalls durch Platzhalter ersetzt.
 - Sicherheits-Header COOP/CORP/COEP (ZAP-Scan).
+- **Verbindung testen** (Seite Verbindung, Abschnitt Fehlersuche): Namensauflösung, Ports 636/389/88/445, das DC-Zertifikat (bewertet wie bei der Anmeldung, nichts wird gemerkt) und die Uhrzeit je DC, jeweils mit Hinweis, was zu tun ist. Daneben Diagnosepaket und Hilfe. Server-Befehle in Meldungen sind eingeklappt („Für den Betreiber“).
+- **SYSVOL ohne NTLM**, außer mit `LDAP_NTLM=true`: Ohne Kerberos sind die SYSVOL-Prüfungen „nicht prüfbar“, und der Bericht nennt den Grund.
+- **Anmeldung:** Der Benutzername bleibt nach einem Fehlversuch stehen, ein ohne Sitzung geöffneter Link führt nach der Anmeldung zu seiner Seite, der Kerberos-Grund erscheint nur beim eigenen Versuch. Unbekannte Adressen und Fehler zeigen eine normale Seite.
+- **Überall lesbar:** Aktivitätsprotokoll, Scan-Fehler und Warnungen in der Sprache des Lesers (Codes statt deutscher oder technischer Texte); englische Befehle in Bericht und PDF mit englischen Platzhaltern; auf dem Handy ein einklappbares Menü; größere Tipp-Ziele, besserer Kontrast; die Kaffee-Karte siezt.
+- **Richtige Ergebnisse:** PRV-22 und TRS-06 führen ein Konto nicht mehr doppelt auf (über Domain Admins zusätzlich unter Administrators); TRS-06 und die DC-GPO-Prüfungen werden nicht mehr wegen fremder Abschnitte „nicht prüfbar“; die Übersicht zählt inaktive Konten wie STL-01/02; das PDF-Deckblatt sagt „Scan vom“.
+- **Lieferkette:** Die tägliche Prüfung des veröffentlichten Images ist streng (ohne Übergangsfrist); am Patchday fällt die Wartefrist nur für die Paketart mit Fund weg; neue Dateien zu einer unveränderten Paketversion werden gemeldet; der Debian-Stand geht nie zurück.
+- Aufgeräumt: ungenutzte LDAP-Abfragen (Schema-Version, Standorte), toter Code für privilegierte Scans, die Demo-Anmeldung merkt sich keinen Domänentyp mehr.
 
 ## 2.7.2 – Sicherheitsupdates unter Neuigkeiten
 

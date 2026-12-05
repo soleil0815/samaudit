@@ -103,7 +103,12 @@ for res in data.get("Results") or []:
         else:
             block.add(row)
             # which kind of package: the security update lifts the cooldown only for that kind
-            kinds.add({"os-pkgs": "debian", "lang-pkgs": "python"}.get(res.get("Class"), "other"))
+            if res.get("Class") == "os-pkgs":
+                kinds.add("debian")
+            elif res.get("Type") in ("python-pkg", "pip", "pipenv", "poetry"):
+                kinds.add("python")
+            else:
+                kinds.add("other")              # e.g. a Go binary or JAR: lift the cooldown for everything
 if not block and not temp:
     sys.exit(1)                       # trivy said "found" but nothing readable: do not pass
 open(block_path, "w").write("\n".join(sorted(block)) + ("\n" if block else ""))
