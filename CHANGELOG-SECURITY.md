@@ -4,6 +4,18 @@ Automatic monthly security updates on patch day (the second Tuesday of the month
 
 <!-- entries -->
 
+## 2.7.3-s1 – 2026-12-08
+
+Same program (2.7.3), updated packages only.
+
+| Area | Package | before | now |
+|---|---|---|---|
+| Base image | python | 3.13.18-slim-trixie (sha256:e48f59cdba69) | 3.13.18-slim-trixie (sha256:168d3a5d10f2) |
+| Python | charset-normalizer | 3.5.2 | 3.5.3 |
+| Python | decorator | 5.3.1 | 5.3.2 |
+| Python | reportlab | 5.1.0 | 5.1.3 |
+
+
 ## 2.1.8-s1 – 2026-11-09
 
 Same program (2.1.8), updated packages only.
