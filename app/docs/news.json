@@ -1,5 +1,16 @@
 [
   {
+    "version": "2.7.3-s2",
+    "date": "2026-12-09",
+    "items": [
+      {
+        "type": "security",
+        "de": "Sicherheitsupdate: gleiches Programm (2.7.3), neuere Pakete – Debian: libc-bin, libc6; Python-Pakete: idna. Die einzelnen Versionen stehen in CHANGELOG-SECURITY.md.",
+        "en": "Security update: same program (2.7.3), newer packages – Debian: libc-bin, libc6; Python packages: idna. The exact versions are listed in CHANGELOG-SECURITY.md."
+      }
+    ]
+  },
+  {
     "version": "2.7.3-s1",
     "date": "2026-12-08",
     "items": [

@@ -4,6 +4,17 @@ Automatic monthly security updates on patch day (the second Tuesday of the month
 
 <!-- entries -->
 
+## 2.7.3-s2 – 2026-12-09
+
+Same program (2.7.3), updated packages only.
+
+| Area | Package | before | now |
+|---|---|---|---|
+| Debian | libc-bin | 2.41-12+deb13u5 | 2.41-12+deb13u6 |
+| Debian | libc6 | 2.41-12+deb13u5 | 2.41-12+deb13u6 |
+| Python | idna | 3.20 | 3.21 |
+
+
 ## 2.7.3-s1 – 2026-12-08
 
 Same program (2.7.3), updated packages only.

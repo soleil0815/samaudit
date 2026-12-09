@@ -13,7 +13,7 @@
 # Kerberos libraries of the same Debian snapshot. Compiler, headers and build tools (requirements-build.txt, with
 # hashes) stay in that stage; the final image only gets the two wheels and the Kerberos runtime libraries.
 ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
-ARG DEBIAN_SNAPSHOT=20261204T190000Z
+ARG DEBIAN_SNAPSHOT=20261209T000000Z
 ARG DEBIAN_CODENAME=trixie
 
 # ---------------------------------------------------------------------------------------------------------------
