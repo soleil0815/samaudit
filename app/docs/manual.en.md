@@ -217,7 +217,7 @@ Or in one step: `sh update.sh --restore --version=2.0.0`.
 
 ### Security updates and versions
 
-Every component of the image has a pinned version: the base image (Debian 13 "trixie", Python 3.13) with its checksum, the Debian packages and the Python packages. Early on patch day – the second Tuesday of every month – GitHub checks whether there are newer packages within this base. If so, it rebuilds without cache, tests inside the image and scans with Trivy. Only if everything passes is a security update published with the version `<version>-s<n>`, e.g. `2.0.0-s1`, and as `latest`. **What's new** gets its own entry for it (e.g. "v2.0.0-s1") naming the changed packages, marked as unread like a new version; the exact versions are listed in `CHANGELOG-SECURITY.md`. If there is nothing new, nothing happens. The running version is shown bottom left and at `/healthz` (field `image`).
+Every component of the image has a pinned version: the base image (Debian 13 "trixie", Python 3.13) with its checksum, the Debian packages and the Python packages. Early on patch day – the second Tuesday of every month – GitHub checks whether there are newer packages within this base – and also right away as soon as the daily check finds a fixable HIGH/CRITICAL vulnerability in the published image. If so, it rebuilds without cache, tests inside the image and scans with Trivy. Only if everything passes is a security update published with the version `<version>-s<n>`, e.g. `2.0.0-s1`, and as `latest`. **What's new** gets its own entry for it (e.g. "v2.0.0-s1") naming the changed packages, marked as unread like a new version; the exact versions are listed in `CHANGELOG-SECURITY.md`. If there is nothing new, nothing happens. The running version is shown bottom left and at `/healthz` (field `image`).
 
 Anyone using `latest` (container manager or `docker compose pull && docker compose up -d`) gets the update. To stay on a version, specify it explicitly.
 
@@ -228,11 +228,11 @@ In addition, the published image is scanned daily, and every week it is checked 
 | Reason | What to do |
 |---|---|
 | Trivy: *temporary exception* (warning) | A newly known finding (HIGH up to 14, CRITICAL up to 7 days after publication) does not block yet; its end date is shown. Nothing to do. |
-| Trivy reports CRITICAL/HIGH | The finding is older than the temporary exception. The fix usually arrives within days – wait for the next patch day or rerun later via *Actions → Security update → Run workflow*. If it stays red: have the package raised specifically, or assess the finding and add it to `.trivyignore` with a reason and an expiry date. |
+| Trivy reports CRITICAL/HIGH | The finding is older than the temporary exception. The fix usually arrives within days – the daily check then starts the security update again by itself; or rerun via *Actions → Security update → Run workflow*. If it stays red: have the package raised specifically, or assess the finding and add it to `.trivyignore` with a reason and an expiry date. |
 | *Security update: versions not determinable* / *Build failed* | Usually a source was briefly unreachable – rerun. If it stays red, have it checked. |
 | *Tests in the image failed* | A new package version does not fit – have it checked. |
 | Lift the base soon / now | Plan and deliberately carry out the move to the next Python or Debian release (`tools/lock-policy.env`, `tools/update-locks.sh --major`, new program version). |
-| Daily scan red | Fixable HIGH/CRITICAL vulnerability in the published image (the daily scan has no temporary exception) – wait for the patch day or start the security update manually, otherwise as for Trivy. |
+| Daily scan red | Fixable HIGH/CRITICAL vulnerability in the published image (the daily scan has no temporary exception) – the daily check starts the security update by itself; if it stays red, as for Trivy. |
 
 ### Outbound connections
 

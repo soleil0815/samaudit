@@ -5,8 +5,10 @@
 #   scan-latest:   vulnerability scan of the published image.
 # Reports vulnerabilities that became known only after the release (fixable HIGH/CRITICAL ->
 # red run with the list at the run; recently published ones only as a warning while their temporary
-# exception lasts – see .github/scripts/trivy.sh). Nothing is built or published here – the next
-# security update (or a manual start of "Security update") brings the fix if one is available.
+# exception lasts – see .github/scripts/trivy.sh). Nothing is built or published here. A fixable finding starts
+# the security update right away (job start-security-update; owner's decision 2026-12-10: the fix is published as
+# soon as it is there, not on the next patch day). The update lifts the cooldown only for the kind of package with
+# the finding; if the fix is not available yet, nothing is published and the next daily check starts it again.
 name: Daily checks
 
 on:
@@ -34,6 +36,8 @@ jobs:
     permissions:
       contents: read
       packages: read
+    outputs:
+      fixable: ${{ steps.fixable.outputs.fixable }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,6 +60,15 @@ jobs:
         env:
           TRIVY_STRICT: "1"    # watching the published image: every fixable finding at once, no grace period
         run: .github/scripts/trivy.sh "${{ steps.pull.outputs.image }}"
+      - id: fixable
+        name: Fixable findings? (a failed scan without readable findings does not count)
+        if: always() && steps.trivy.outcome == 'failure'
+        run: |
+          if [ -s "$RUNNER_TEMP/trivy-report/blocking-kinds.txt" ]; then
+            echo "fixable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fixable=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Upload scan report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -64,3 +77,19 @@ jobs:
           path: ${{ runner.temp }}/trivy-report/
           retention-days: 30
           if-no-files-found: ignore
+
+  # A fixable finding in the published image: start the security update now (owner's decision 2026-12-10). Own job
+  # with only actions: write – no checkout, no scanner; only the scheduled check on main does it (by hand: report only).
+  start-security-update:
+    needs: scan-latest
+    if: always() && needs.scan-latest.outputs.fixable == 'true' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start Actions -> Security update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/security-update.yml/dispatches" -f ref=main
+          echo "::notice title=Security update::The published image has a fixable vulnerability – the security update was started (Actions -> Security update)."
