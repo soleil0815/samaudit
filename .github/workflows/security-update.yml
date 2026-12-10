@@ -4,10 +4,13 @@
 #   Patch day = the second Tuesday of the month (like Microsoft's Patch Tuesday, the same day in all programs),
 #   03:17 UTC; manually at any time: Actions -> Security update -> Run workflow. The schedule starts every Tuesday,
 #   tools/patchday.sh only lets the second one through (a cron line cannot say "second Tuesday").
+#   Also started by the daily check (scan-published.yml, job start-security-update) as soon as the published image
+#   has a fixable HIGH/CRITICAL vulnerability – owner's decision 2026-12-10: a fix is published when it is there.
 #   1. update all locks WITHIN the base (tools/update-locks.sh): same Python series, same Debian
 #      release, every package within its major version (0.x: minor); calendar versions unlimited
 #      Cooldown: only releases (and a Debian snapshot) at least 7 days old – a hijacked release is usually
-#      withdrawn within days. If Trivy reports fixable HIGH/CRITICAL, it is resolved again with the newest versions.
+#      withdrawn within days. If Trivy reports fixable HIGH/CRITICAL (also when nothing changed – then in the
+#      packages of the published image), it is resolved again with the newest versions of that kind of package.
 #   2. nothing changed -> stop, nothing is published
 #   3. build without cache, tests inside the image, Trivy (fixable HIGH/CRITICAL blocks)
 #   4. only if everything passed: commit the locks + change log + news entry (pushed to main at the end), build and
@@ -95,7 +98,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      changed: ${{ steps.locks.outputs.changed }}
+      changed: ${{ steps.result.outputs.changed }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -153,7 +156,9 @@ jobs:
         run: .github/scripts/verify-image.sh samaudit:candidate
       - id: trivy
         name: Vulnerability scan (Trivy)
-        if: steps.locks.outputs.changed == 'true'
+        # also when nothing changed: the candidate then has the packages of the published image – a fixable finding
+        # there lifts the cooldown for its kind of package (next step), e.g. a Debian fix younger than 7 days
+        if: steps.published.outputs.ok == 'true'
         continue-on-error: true            # fixable findings: try again without cooldown (next steps)
         env:
           # no temporary exception here: a fixable finding should first make us try the newest packages
@@ -190,6 +195,20 @@ jobs:
         name: Vulnerability scan (without cooldown)
         if: steps.relock.outcome == 'success'
         run: .github/scripts/trivy.sh samaudit:candidate
+      - id: result
+        name: Anything new to publish?
+        if: always() && steps.published.outputs.ok == 'true'
+        shell: bash
+        env:
+          LOCKS: ${{ steps.locks.outputs.changed }}
+          RELOCK: ${{ steps.relock.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$LOCKS" = true ] || { [ "$RELOCK" = success ] && [ -s "$RUNNER_TEMP/changes.md" ]; }; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Fixable findings remain
         if: steps.trivy.outcome == 'failure' && steps.trivy2.outcome != 'success'
         run: |
@@ -197,7 +216,7 @@ jobs:
           exit 1
       - id: upload
         name: Hand over the new locks
-        if: steps.locks.outputs.changed == 'true' && (steps.trivy.outcome == 'success' || steps.trivy2.outcome == 'success')
+        if: steps.result.outputs.changed == 'true' && (steps.trivy.outcome == 'success' || steps.trivy2.outcome == 'success')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: new-locks

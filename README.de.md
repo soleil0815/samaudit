@@ -396,7 +396,7 @@ Alle Werte werden in der `.env` gesetzt (Schreibweise `NAME=wert`, Vorlage mit E
 
 **Der Unterbau** ist in `tools/lock-policy.env` festgelegt: Debian 13 „trixie“ (steht im Namen des Basisimages, nie ein Tag, das sich still ändert) und Python 3.13. Er wird nie automatisch gewechselt.
 
-**Sicherheitsupdate am Patchday** (`.github/workflows/security-update.yml`, einmal im Monat am zweiten Dienstag – wie Microsofts Patchday, in allen Programmen derselbe Tag – 03:17 UTC; von Hand jederzeit unter *Actions → Security update → Run workflow*):
+**Sicherheitsupdate am Patchday** (`.github/workflows/security-update.yml`, einmal im Monat am zweiten Dienstag – wie Microsofts Patchday, in allen Programmen derselbe Tag – 03:17 UTC; von Hand jederzeit unter *Actions → Security update → Run workflow*; und sofort, wenn die tägliche Prüfung im veröffentlichten Image eine behebbare HIGH/CRITICAL-Lücke findet – dann fällt die Wartezeit nur für die Art Paket mit dem Fund weg):
 
 1. neue Versionen ermitteln, **nur innerhalb des Unterbaus**: neueste Python-3.13-Version auf Debian 13, alle Debian-Pakete auf dem Stand des Tages (auch die des Basisimages), jedes Python-Paket innerhalb seiner Hauptversion – vor 1.0 innerhalb der Nebenversion. Kalenderversionen (tzdata, certifi) haben keine Grenze.
 2. Hat sich nichts geändert: Ende, es wird nichts veröffentlicht.
@@ -415,7 +415,7 @@ Alle Werte werden in der `.env` gesetzt (Schreibweise `NAME=wert`, Vorlage mit E
 
 | Meldung | Was tun |
 |---|---|
-| *Trivy found CRITICAL/HIGH vulnerabilities* | Der Fund ist älter als die befristete Ausnahme (HIGH 14, CRITICAL 7 Tage). Oft liefert Debian oder das Paket die Korrektur in den nächsten Tagen nach – den nächsten Patchday abwarten oder den Lauf später von Hand starten. Bleibt er rot: das betroffene Paket gezielt anheben (neue Programmversion) oder den Fund nach Bewertung mit Begründung und Ablaufdatum in `.trivyignore` eintragen. |
+| *Trivy found CRITICAL/HIGH vulnerabilities* | Der Fund ist älter als die befristete Ausnahme (HIGH 14, CRITICAL 7 Tage). Oft liefert Debian oder das Paket die Korrektur in den nächsten Tagen nach – die tägliche Prüfung startet das Sicherheitsupdate jeden Tag erneut, bis es behoben ist, oder den Lauf von Hand starten. Bleibt er rot: das betroffene Paket gezielt anheben (neue Programmversion) oder den Fund nach Bewertung mit Begründung und Ablaufdatum in `.trivyignore` eintragen. |
 | *Security update: versions not determinable* / Bau fehlgeschlagen | Meist war eine Quelle kurz nicht erreichbar – Lauf neu starten. Bleibt er rot, passt eine neue Paketversion nicht; dann gezielt prüfen. |
 | Tests im Image fehlgeschlagen | Eine neue Paketversion verhält sich anders. Nichts veröffentlicht; Paket prüfen und ggf. in `requirements.in` begrenzen. |
 | *Lift the base soon* (Hinweis) | Wechsel auf die nächste Python- bzw. Debian-Version einplanen. |
@@ -432,7 +432,7 @@ Das Container-Image wird auf GitHub gebaut und in der GitHub Container Registry 
 |---|---|
 | Pull Request, Push auf `main` | Selbsttests, Bau aus den festen Versionen, Tests im Image, echter Durchlauf des Update-Wegs mit Docker Compose (Umstieg, Rückfall, Zurückspielen, Aufräumen), Trivy – nichts wird veröffentlicht. Pull Requests führt der Besitzer zusammen, nie automatisch. |
 | manueller Start auf `main` (*Actions → Container image → Run workflow*) | wenn `app/version.py` eine neue Version enthält: Image `<Version>` und `latest` (falls höchste Version), Git-Tag `v<Version>`, GitHub-Release (Text aus `app/docs/news.json`) mit Image-Dateien für amd64/arm64, `SHA256SUMS`, `docker-compose.yml`, `env.example` und `update.sh`. Eine schon veröffentlichte Version wird nie neu gebaut oder überschrieben. |
-| Patchday (zweiter Dienstag im Monat) 03:17 UTC | Sicherheitsupdate `<Version>-s<n>` (siehe oben) |
+| Patchday (zweiter Dienstag im Monat) 03:17 UTC und nach einer täglichen Prüfung mit behebbarem Fund | Sicherheitsupdate `<Version>-s<n>` (siehe oben) |
 | täglich 05:43 UTC | Prüfung der öffentlichen Erreichbarkeit und Scan des veröffentlichten `latest` |
 | Dienstag eine Woche vor dem Patchday 01:43 UTC | [ZAP](https://www.zaproxy.org/)-Scan ohne Anmeldung gegen einen Wegwerf-Container (`zap-scan.yml`); die Funde prüft der Code-Audit zwei Tage danach |
 

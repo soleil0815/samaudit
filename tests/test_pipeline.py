@@ -139,8 +139,18 @@ class Workflows(unittest.TestCase):
         prep = jobs["prepare"]
         order = [step_index(prep, s) for s in ("locks", "verify", "trivy", "upload")]
         self.assertEqual(order, sorted(order), "prepare: locks -> tests -> Trivy -> hand over")
-        for sid in ("verify", "trivy", "upload"):
+        for sid in ("verify", "upload"):
             self.assertIn("changed == 'true'", prep["steps"][step_index(prep, sid)]["if"])
+        # owner's decision 2026-12-10: Trivy also scans an unchanged candidate (= packages of the published image),
+        # so a fixable finding lifts the cooldown for its kind of package; "changed" then comes from the relock too
+        self.assertEqual(prep["steps"][step_index(prep, "trivy")]["if"], "steps.published.outputs.ok == 'true'")
+        self.assertEqual(prep["outputs"]["changed"], "${{ steps.result.outputs.changed }}")
+        result = prep["steps"][step_index(prep, "result")]
+        self.assertLess(step_index(prep, "trivy2"), step_index(prep, "result"))
+        self.assertLess(step_index(prep, "result"), step_index(prep, "upload"))
+        self.assertIn('[ "$RELOCK" = success ] && [ -s "$RUNNER_TEMP/changes.md" ]', result["run"])
+        self.assertIn("steps.result.outputs.changed == 'true'", prep["steps"][step_index(prep, "upload")]["if"])
+
         self.assertIn("update-locks.sh", prep["steps"][step_index(prep, "locks")]["run"])
         num = jobs["number"]
         self.assertEqual(num["needs"], "prepare")
@@ -157,6 +167,24 @@ class Workflows(unittest.TestCase):
         order = [step_index(pub, s) for s in ("version", "commit", "publish", "release")]
         self.assertEqual(order, sorted(order))
         self.assertIn("publish-image.sh tag", pub["steps"][step_index(pub, "publish")]["run"])
+
+    def test_daily_check_starts_the_security_update_for_a_fixable_finding(self):
+        # owner's decision 2026-12-10: the fix is published as soon as it is there, not on the next patch day
+        jobs = workflow("scan-published.yml")["jobs"]
+        scan = jobs["scan-latest"]
+        self.assertEqual(scan["permissions"], {"contents": "read", "packages": "read"}, "the scanner cannot start workflows")
+        self.assertEqual(scan["outputs"]["fixable"], "${{ steps.fixable.outputs.fixable }}")
+        fix = scan["steps"][step_index(scan, "fixable")]
+        self.assertIn("steps.trivy.outcome == 'failure'", fix["if"])
+        self.assertIn("blocking-kinds.txt", fix["run"], "a failed scan without readable findings does not count")
+        start = jobs["start-security-update"]
+        self.assertEqual(start["needs"], "scan-latest")
+        self.assertEqual(start["permissions"], {"actions": "write"})
+        self.assertIn("github.event_name == 'schedule' && github.ref == 'refs/heads/main'", start["if"])
+        text = yaml.safe_dump(start)
+        self.assertIn("actions/workflows/security-update.yml/dispatches", text)
+        for word in ("checkout", "trivy", "docker"):
+            self.assertNotIn(word, text.lower().replace("security-update", ""), word)
 
     def assert_native_matrix(self, job):
         self.assertEqual(job["runs-on"], "${{ matrix.runner }}")

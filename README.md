@@ -402,7 +402,7 @@ All values are set in `.env` (format `NAME=value`, annotated template: `.env.exa
 
 **The base** is defined in `tools/lock-policy.env`: Debian 13 "trixie" (part of the base image name, never a tag that changes silently) and Python 3.13. It is never changed automatically.
 
-**Security update on patch day** (`.github/workflows/security-update.yml`, once a month on the second Tuesday – like Microsoft's Patch Tuesday, the same day in all programs – 03:17 UTC; manually at any time via *Actions → Security update → Run workflow*):
+**Security update on patch day** (`.github/workflows/security-update.yml`, once a month on the second Tuesday – like Microsoft's Patch Tuesday, the same day in all programs – 03:17 UTC; manually at any time via *Actions → Security update → Run workflow*; and right away when the daily check finds a fixable HIGH/CRITICAL vulnerability in the published image – then the cooldown is lifted only for the kind of package with the finding):
 
 1. determine new versions, **only within the base**: newest Python 3.13 release on Debian 13, all Debian packages as of that day (including those of the base image), every Python package within its major version – before 1.0 within its minor version. Calendar versions (tzdata, certifi) have no limit.
 2. Nothing changed: stop, nothing is published.
@@ -421,7 +421,7 @@ All values are set in `.env` (format `NAME=value`, annotated template: `.env.exa
 
 | Message | What to do |
 |---|---|
-| *Trivy found CRITICAL/HIGH vulnerabilities* | The finding is older than the temporary exception (HIGH 14, CRITICAL 7 days). Debian or the package often ships the fix within days – wait for the next patch day or start the run manually later. If it stays red: raise the affected package specifically (new program version) or, after assessing it, add the finding to `.trivyignore` with a reason and an expiry date. |
+| *Trivy found CRITICAL/HIGH vulnerabilities* | The finding is older than the temporary exception (HIGH 14, CRITICAL 7 days). Debian or the package often ships the fix within days – the daily check starts the security update again every day until it is fixed, or start the run manually. If it stays red: raise the affected package specifically (new program version) or, after assessing it, add the finding to `.trivyignore` with a reason and an expiry date. |
 | *Security update: versions not determinable* / build failed | Usually a source was briefly unreachable – rerun. If it stays red, a new package version does not fit; check it specifically. |
 | Tests inside the image failed | A new package version behaves differently. Nothing published; check the package and limit it in `requirements.in` if needed. |
 | *Lift the base soon* (notice) | Plan the move to the next Python or Debian release. |
@@ -438,7 +438,7 @@ The container image is built on GitHub and published to the GitHub Container Reg
 |---|---|
 | pull request, push to `main` | self-tests, build from the pinned versions, tests inside the image, a real run of the update path with Docker Compose (switching, rollback, restore, cleanup), Trivy – nothing is published. Pull requests are merged by the owner, never automatically. |
 | manual start on `main` (*Actions → Container image → Run workflow*) | if `app/version.py` contains a new version: image `<version>` and `latest` (if it is the highest version), git tag `v<version>`, GitHub release (text from `app/docs/news.json`) with image files for amd64/arm64, `SHA256SUMS`, `docker-compose.yml`, `env.example` and `update.sh`. A version that is already published is never rebuilt or overwritten. |
-| patch day (2nd Tuesday of the month) 03:17 UTC | security update `<version>-s<n>` (see above) |
+| patch day (2nd Tuesday of the month) 03:17 UTC, and after a daily check with a fixable finding | security update `<version>-s<n>` (see above) |
 | daily 05:43 UTC | public access check and scan of the published `latest` |
 | Tuesday one week before patch day 01:43 UTC | [ZAP](https://www.zaproxy.org/) scan without login against a throwaway container (`zap-scan.yml`); the code audit two days later checks the findings |
 
