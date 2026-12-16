@@ -110,8 +110,8 @@ class Catalogue(unittest.TestCase):
 class GppRegistryParser(unittest.TestCase):
     def test_dword_is_hex(self):
         out = parse_gpp_registry(xml(reg("ClientAllowUnsignedNtlm", "00000001")))
-        self.assertEqual(out, [{"key": MSV + "clientallowunsignedntlm", "value": 1, "action": "U",
-                                "disabled": False, "filtered": False}])
+        self.assertEqual(out, [{"key": MSV + "clientallowunsignedntlm", "value": 1, "type": "REG_DWORD",
+                                "action": "U", "disabled": False, "filtered": False}])
         self.assertEqual(parse_gpp_registry(xml(reg("X", "0000001a")))[0]["value"], 26)
 
     def test_utf8_bom_and_utf16(self):
@@ -161,6 +161,10 @@ class GppRegistryParser(unittest.TestCase):
                 xml(reg("ClientAllowUnsignedNtlm", "00000001")),
             r"\\dc\SYSVOL\firma.local\Policies\{B}\GPT.INI": b"[General]",
             r"\\dc\SYSVOL\firma.local\Policies\{B}\Machine\Preferences\Registry\Registry.xml": b"<broken",
+            r"\\dc\SYSVOL\firma.local\Policies\{D}\GPT.INI": b"[General]",
+            r"\\dc\SYSVOL\firma.local\Policies\{D}\Machine\Preferences\Registry\Registry.xml":
+                xml(reg("Filler", "00000000", extra='descr="' + "x" * 2_100_000 + '"')
+                    + reg("ServerRequireNtlmSign", "00000000")),
             r"\\dc\SYSVOL\firma.local\Policies\{C}\GPT.INI": b"[General]",
             r"\\dc\SYSVOL\firma.local\Policies\{C}\User\Preferences\Registry\Registry.xml":
                 xml(reg("ClientAllowUnsignedNtlm", "00000001")),
@@ -178,7 +182,7 @@ class GppRegistryParser(unittest.TestCase):
                 return False
 
             def read(self, n=-1):
-                return self.data
+                return self.data if n is None or n < 0 else self.data[:n]
 
         def open_file(p, mode="rb"):
             if p.lower() not in lower:
@@ -219,8 +223,68 @@ class GppRegistryParser(unittest.TestCase):
             res = sysvol.scan("dc", "firma.local", "u@firma.local", "pw", [], {})
         self.assertEqual(res["status"], "ok", res.get("error"))
         self.assertEqual([i["value"] for i in res["gppreg"]["{A}"]], [1])
-        self.assertIn("{B}", res["unreadable_gpos"], "unparsable Registry.xml: not checkable, never 'not set'")
-        self.assertNotIn("{C}", res["gppreg"], "user part is not evaluated")
+        self.assertEqual([i["value"] for i in res["gppreg"]["{D}"]], [0, 0],
+                         "files over the 2 MB default read limit are read whole (review finding)")
+        self.assertIn("{B}", res["gppreg_errors"], "unparsable Registry.xml: not checkable, never 'not set'")
+        self.assertNotIn("{B}", res["unreadable_gpos"], "the GPO's other settings stay checkable (review finding)")
+        self.assertEqual([(i["scope"], i["value"]) for i in res["gppreg"]["{C}"]], [("user", 1)],
+                         "user part: HKLM items running as SYSTEM are kept (review finding)")
+
+
+class ReviewFindings(unittest.TestCase):
+    """Findings of the independent review – each test fails on the first 2.8.0 draft."""
+
+    def test_unparsable_registry_xml_only_blocks_anm49(self):
+        from app.scanner import evaluate
+        m = clean()
+        m["sysvol"]["gppreg_errors"] = [DEFAULT_DOMAIN_POLICY]
+        res = {r["rule_id"]: r for r in evaluate(m)[0]}
+        self.assertEqual(res["ANM-49"]["state"], "na")
+        self.assertNotEqual(res["ANM-17"]["state"], "na", "other GPO checks stay checkable")
+
+    def test_item_cap_makes_file_not_evaluable(self):
+        with mock.patch.object(sysvol, "MAX_GPP_REG_ITEMS", 2):
+            self.assertIsNone(parse_gpp_registry(xml(reg("A", "1") + reg("B", "1") + reg("C", "1"))))
+            self.assertEqual(len(parse_gpp_registry(xml(reg("A", "1") + reg("B", "1")))), 2)
+
+    def test_dtd_refused_by_expat_even_without_the_regex(self):
+        import re
+        with mock.patch.object(sysvol, "_XML_DTD", re.compile(r"(?!x)x")):
+            self.assertIsNone(parse_gpp_registry(
+                b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa">]><RegistrySettings>&a;</RegistrySettings>'))
+
+    def test_reg_sz_ignored(self):
+        self.assertIsNone(run("ANM-49", gpp(clean(), "ClientAllowUnsignedNtlm", "1", type="REG_SZ")))
+
+    def test_user_part_items_running_as_system(self):
+        m = gpp(clean(), "ClientAllowUnsignedNtlm", 1, scope="user")
+        hit = run("ANM-49", m)
+        self.assertEqual(hit.items[0]["source"], "GPP Registry.xml (User)")
+        for g in m["gpos"]:
+            if g["guid"].upper() == GPO:
+                g["flags"] = 1                                  # user part disabled
+        self.assertIsNone(run("ANM-49", m))
+        out = parse_gpp_registry(xml(reg("A", "1", extra='userContext="1"') + reg("B", "1")), user_part=True)
+        self.assertEqual([i["key"].rsplit("\\", 1)[1] for i in out], ["b"])
+
+    def test_uncovered_privileged_account_is_not_a_pass(self):
+        m = clean()
+        admin(m)["pwd_meta"] = None                             # e.g. beyond the cap or primaryGroupID only
+        with self.assertRaises(NotApplicable):
+            run("PRV-42", m)
+        a = admin(m, "adm.weber")
+        a["pwd_meta"]["unicodepwd"] = now_utc() - timedelta(days=500)
+        hit = run("PRV-42", m)
+        self.assertEqual(hit.note, "@n_pwd_meta_partial")
+
+    def test_collector_covers_primary_group_and_dnsadmins(self):
+        D = "DC=firma,DC=local"
+        users = [{"dn": f"CN=pg,{D}", "enabled": True, "admin_count": 0, "is_gmsa": False, "primary_gid": 512},
+                 {"dn": f"CN=dns,{D}", "enabled": True, "admin_count": 0, "is_gmsa": False, "primary_gid": 513}]
+        groups = [{"dn": f"CN=DnsAdmins,CN=Users,{D}", "sam": "DnsAdmins", "rid": 1101, "members": [f"CN=dns,{D}"]}]
+        with mock.patch.object(ldapsrc, "base_entry", lambda *a, **k: Entry("x", {})):
+            out = ldapsrc._collect_pwd_meta(None, users, groups)
+        self.assertEqual(sorted(out), [f"cn=dns,{D}".lower(), f"cn=pg,{D}".lower()])
 
 
 class NtlmOptOut(unittest.TestCase):
@@ -314,8 +378,7 @@ class FakePwdChange(unittest.TestCase):
     def test_unprivileged_and_disabled_accounts_ignored(self):
         m = clean()
         ctx = Ctx(m, settings)
-        u = next(x for x in m["users"] if x.get("enabled") and not ctx.is_priv(x) and x["sam"].count(".") == 1
-                 and not x.get("pwd_meta"))
+        u = next(x for x in m["users"] if x.get("enabled") and not ctx.is_priv(x) and x["sam"].count(".") == 1)
         u["pwd_meta"] = {"pwdlastset": now_utc(), "unicodepwd": now_utc() - timedelta(days=500)}
         a = admin(m)
         a["enabled"] = False

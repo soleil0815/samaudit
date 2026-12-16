@@ -20,22 +20,44 @@ KB = "https://support.microsoft.com/help"
 # Helpers
 # ===========================================================================
 
-def gpp_registry_values(ctx: Ctx, guids: list[str], key: str) -> list[tuple[str, object, bool]]:
-    """Values set by GPP registry items (computer part, HKLM) of the given GPOs: [(guid, value, filtered)].
-    Deleted and disabled items are skipped; "filtered" = item-level targeting (applies to some computers only)."""
+def gpp_registry_values(ctx: Ctx, guids: list[str], key: str, scope: str = "machine") -> list[tuple[str, object, bool]]:
+    """DWORD values set in HKLM by GPP registry items of the given GPOs and part ("machine"/"user"):
+    [(guid, value, filtered)]. Deleted, disabled and non-DWORD items are skipped; "filtered" = item-level targeting
+    (applies to some computers/users only). A GPO whose Registry.xml could not be evaluated → "not checkable"."""
     sv = need_sysvol(ctx)
     check_gpos_readable(ctx, guids)
+    errors = {g.upper() for g in sv.get("gppreg_errors") or []}
+    if errors & {g.upper() for g in guids}:
+        raise NotApplicable("na_gpo_unreadable")
     key = key.lower().strip("\\")
     out = []
     gpp = sv.get("gppreg") or {}
     for g in guids:
         for it in gpp.get(g) or gpp.get(g.upper()) or []:
+            if (it.get("scope") or "machine") != scope:
+                continue
             k = str(it.get("key") or "")
             if not (k == key or k.endswith("\\" + key)):
                 continue
             if it.get("disabled") or it.get("action") == "D":
                 continue
+            if (it.get("type") or "REG_DWORD") not in ("REG_DWORD", "REG_QWORD"):
+                continue                       # LSA reads these values as DWORD only
             out.append((g, it.get("value"), bool(it.get("filtered"))))
+    return out
+
+
+def user_part_guids(ctx: Ctx) -> list[str]:
+    """Linked GPOs whose user part is enabled (GPP registry items there run as SYSTEM by default)."""
+    ctx.gpo_guids("all")                       # raises "not checkable" if the link sections failed
+    links = ctx.m.get("gpo_links") or {}
+    base = list(links.get("all", [])) or list(links.get("domain", [])) + list(links.get("dc_ou", []))
+    off = {g["guid"].upper() for g in ctx.m.get("gpos", []) if int(g.get("flags") or 0) & 1}
+    out: list[str] = []
+    for lk in base:
+        g = str(lk.get("guid") or "").upper()
+        if g and lk.get("enabled") and g not in off and g not in out:
+            out.append(g)
     return out
 
 
@@ -109,7 +131,16 @@ NTLM_OPT_OUTS = (
 def _ntlm_opt_out(ctx: Ctx):
     need_sysvol(ctx)
     items, severe, unreadable = [], False, None
-    for g in ctx.gpo_guids("all"):
+
+    def add(g: str, name: str, weak: int, detail: str, is_severe: bool, found) -> None:
+        nonlocal severe
+        for v, src, flt in found:
+            if as_num(v) == weak:
+                items.append({"gpo": ctx.gpo_name(g), "detail": f"@{detail}_filtered" if flt else f"@{detail}",
+                              "value": f"{name}={weak}", "source": src})
+                severe = severe or is_severe
+
+    for g in ctx.gpo_guids("all"):             # computer part
         for name, weak, detail, is_severe in NTLM_OPT_OUTS:
             key = f"{MSV}\\{name}"
             try:
@@ -118,11 +149,16 @@ def _ntlm_opt_out(ctx: Ctx):
             except NotApplicable as e:     # e.g. GPO with security filtering – still evaluate the others
                 unreadable = e
                 break
-            for v, src, flt in found:
-                if as_num(v) == weak:
-                    items.append({"gpo": ctx.gpo_name(g), "detail": f"@{detail}_filtered" if flt else f"@{detail}",
-                                  "value": f"{name}={weak}", "source": src})
-                    severe = severe or is_severe
+            add(g, name, weak, detail, is_severe, found)
+    for g in user_part_guids(ctx):             # user part: GPP registry items writing HKLM as SYSTEM
+        for name, weak, detail, is_severe in NTLM_OPT_OUTS:
+            try:
+                found = [(v, "GPP Registry.xml (User)", flt)
+                         for _, v, flt in gpp_registry_values(ctx, [g], f"{MSV}\\{name}", scope="user")]
+            except NotApplicable as e:
+                unreadable = e
+                break
+            add(g, name, weak, detail, is_severe, found)
     if not items:
         if unreadable is not None:
             raise unreadable
@@ -164,13 +200,14 @@ FAKE_PWD_GAP = timedelta(days=1)
             ("Microsoft: Password must meet complexity / maximum password age",
              f"{MS}/windows/security/threat-protection/security-policy-settings/maximum-password-age")])
 def _fake_pwd_change(ctx: Ctx):
-    checked, items = 0, []
+    checked, uncovered, items = 0, 0, []
     for a in ctx.privileged_users:
         if not a.get("enabled") or a.get("is_gmsa"):
             continue
         pm = a.get("pwd_meta") or {}
         p, u = _dt(pm.get("pwdlastset")), _dt(pm.get("unicodepwd"))
         if p is None or u is None:          # metadata not visible (e.g. Samba) or account not read
+            uncovered += 1
             continue
         checked += 1
         if a.get("pwd_last_set") is None:   # pwdLastSet = 0 ("must change at next logon"): nothing is hidden
@@ -179,4 +216,8 @@ def _fake_pwd_change(ctx: Ctx):
             items.append(acc(a, pwd_changed=fmt_date(u), detail="@v_fake_pwd"))
     if not checked:
         raise NotApplicable("na_pwd_meta")
-    return Hit(items) if items else None
+    if items:
+        return Hit(items, note="@n_pwd_meta_partial") if uncovered else Hit(items)
+    if uncovered:                           # never "passed" while privileged accounts were left out
+        raise NotApplicable("na_pwd_meta_partial")
+    return None

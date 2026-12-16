@@ -1025,17 +1025,19 @@ def _meta_times(vals: list[str]) -> dict[str, Any]:
 
 
 # privileged groups whose members' password metadata is read (domain/root: admins, operators, schema/enterprise
-# admins, Group Policy Creator Owners, key admins)
+# admins, Group Policy Creator Owners, key admins; plus DnsAdmins by name) – the same set as Ctx.privileged_users
 PWD_META_RIDS = {512, 518, 519, 520, 526, 527, 544, 548, 549, 550, 551}
 MAX_PWD_META = 500
 
 
 def _collect_pwd_meta(conn, users: list[dict], groups: list[dict]) -> dict[str, dict]:
-    """{dn (lower case): {"pwdlastset": time, "unicodepwd": time}} for enabled privileged accounts (adminCount=1 or
-    nested member of a privileged group). Only metadata timestamps are read, never the attribute values."""
+    """{dn (lower case): {"pwdlastset": time, "unicodepwd": time}} for enabled privileged accounts (adminCount=1,
+    nested member of a privileged group or DnsAdmins, or privileged primary group). Only metadata timestamps are
+    read, never the attribute values. Accounts beyond MAX_PWD_META get no entry – the rule counts them as not
+    checked."""
     by_dn = {g["dn"].lower(): g for g in groups}
     seen: set[str] = set()
-    todo = [g for g in groups if g.get("rid") in PWD_META_RIDS]
+    todo = [g for g in groups if g.get("rid") in PWD_META_RIDS or (g.get("sam") or "").lower() == "dnsadmins"]
     members: set[str] = set()
     while todo:
         g = todo.pop()
@@ -1049,7 +1051,8 @@ def _collect_pwd_meta(conn, users: list[dict], groups: list[dict]) -> dict[str, 
             else:
                 members.add(ml)
     cand = sorted(u["dn"] for u in users if u.get("enabled") and not u.get("is_gmsa")
-                  and (u.get("admin_count") == 1 or u["dn"].lower() in members))
+                  and (u.get("admin_count") == 1 or u["dn"].lower() in members
+                       or u.get("primary_gid") in PWD_META_RIDS))
     out: dict[str, dict] = {}
     for udn in cand[:MAX_PWD_META]:
         e = base_entry(conn, udn, ["msDS-ReplAttributeMetaData"], strict=True)

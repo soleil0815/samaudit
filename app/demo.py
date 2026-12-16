@@ -242,8 +242,9 @@ def build() -> dict:
     adm[4]["key_cred"] = True
     # replication metadata of privileged accounts (P-FakePwdChange): adm.fischer's password age was reset without
     # a new password
-    for a in [users[0], *adm, adm_old, svc_backup]:
-        a["pwd_meta"] = {"pwdlastset": a["pwd_last_set"], "unicodepwd": a["pwd_last_set"]}
+    for a in users:
+        if a.get("enabled") and not a.get("is_gmsa"):
+            a["pwd_meta"] = {"pwdlastset": a["pwd_last_set"], "unicodepwd": a["pwd_last_set"]}
     adm[3]["pwd_meta"]["unicodepwd"] = ago(940)
     adm[2]["alt_sec_ids"] = ["X509:<I>DC=local,DC=firma,CN=FIRMA-CA<S>CN=adm.weber,OU=Admins,OU=IT,DC=firma,DC=local"]
     groups.append({"dn": gdn("Read-only Domain Controllers"), "sam": "Read-only Domain Controllers",
