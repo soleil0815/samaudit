@@ -1,5 +1,16 @@
 [
   {
+    "version": "2.8.0-s1",
+    "date": "2026-12-16",
+    "items": [
+      {
+        "type": "security",
+        "de": "Sicherheitsupdate: gleiches Programm (2.8.0), neuere Pakete – Debian: login.defs, passwd. Die einzelnen Versionen stehen in CHANGELOG-SECURITY.md.",
+        "en": "Security update: same program (2.8.0), newer packages – Debian: login.defs, passwd. The exact versions are listed in CHANGELOG-SECURITY.md."
+      }
+    ]
+  },
+  {
     "version": "2.8.0",
     "date": "2026-12-16",
     "items": [

@@ -4,6 +4,16 @@ Automatic monthly security updates on patch day (the second Tuesday of the month
 
 <!-- entries -->
 
+## 2.8.0-s1 – 2026-12-16
+
+Same program (2.8.0), updated packages only.
+
+| Area | Package | before | now |
+|---|---|---|---|
+| Debian | login.defs | 1:4.17.4-2+deb13u1 | 1:4.17.5-0+deb13u1 |
+| Debian | passwd | 1:4.17.4-2+deb13u1 | 1:4.17.5-0+deb13u1 |
+
+
 ## 2.7.3-s2 – 2026-12-09
 
 Same program (2.7.3), updated packages only.
