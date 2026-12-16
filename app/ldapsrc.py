@@ -968,6 +968,14 @@ def collect(conn, progress) -> dict:
             if c["dn"].lower() == e.dn.lower():
                 c["owner"] = (sdd or {}).get("owner")
 
+    # Replication metadata of privileged accounts: only WHEN pwdLastSet and unicodePwd last changed – never a
+    # password or hash (P-FakePwdChange). A read error marks the section, so the rule says "not checkable".
+    pm = safe("pwd_meta", lambda: _collect_pwd_meta(conn, users, groups))
+    if pm is not None:
+        for u in users:
+            if u["dn"].lower() in pm:
+                u["pwd_meta"] = pm[u["dn"].lower()]
+
     return {
         "meta": {"domain_type": dtype, "vendor": dse.get("vendor") or "", "unprivileged": True,
                  "dc_host": getattr(conn, "_samaudit_host", ""), "dc_addr": getattr(conn, "_samaudit_addr", ""),
@@ -993,6 +1001,63 @@ def parse_dns_property(values) -> dict:
         data_len, _name_len, _flag, _ver, pid = struct.unpack_from("<IIIII", raw, 0)
         data = bytes(raw[20:20 + data_len])
         out[pid] = data[0] if pid == 2 and data else data
+    return out
+
+
+def _meta_times(vals: list[str]) -> dict[str, Any]:
+    """msDS-ReplAttributeMetaData values → {attribute name (lower case): time of the last originating change}."""
+    from datetime import datetime, timezone
+    out: dict[str, Any] = {}
+    for v in vals[:5000]:
+        a = re.search(r"<pszAttributeName>([^<]{1,256})</pszAttributeName>", v)
+        t = re.search(r"<ftimeLastOriginatingChange>([^<]{1,64})</ftimeLastOriginatingChange>", v)
+        if not a or not t:
+            continue
+        d: datetime | None
+        try:
+            d = datetime.fromisoformat(t.group(1).strip().replace("Z", "+00:00"))
+            d = d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+        except ValueError:
+            d = gentime_to_dt(t.group(1))
+        if d is not None:
+            out[a.group(1).strip().lower()] = d
+    return out
+
+
+# privileged groups whose members' password metadata is read (domain/root: admins, operators, schema/enterprise
+# admins, Group Policy Creator Owners, key admins; plus DnsAdmins by name) – the same set as Ctx.privileged_users
+PWD_META_RIDS = {512, 518, 519, 520, 526, 527, 544, 548, 549, 550, 551}
+MAX_PWD_META = 500
+
+
+def _collect_pwd_meta(conn, users: list[dict], groups: list[dict]) -> dict[str, dict]:
+    """{dn (lower case): {"pwdlastset": time, "unicodepwd": time}} for enabled privileged accounts (adminCount=1,
+    nested member of a privileged group or DnsAdmins, or privileged primary group). Only metadata timestamps are
+    read, never the attribute values. Accounts beyond MAX_PWD_META get no entry – the rule counts them as not
+    checked."""
+    by_dn = {g["dn"].lower(): g for g in groups}
+    seen: set[str] = set()
+    todo = [g for g in groups if g.get("rid") in PWD_META_RIDS or (g.get("sam") or "").lower() == "dnsadmins"]
+    members: set[str] = set()
+    while todo:
+        g = todo.pop()
+        if g["dn"].lower() in seen:
+            continue
+        seen.add(g["dn"].lower())
+        for m in g.get("members") or []:
+            ml = m.lower()
+            if ml in by_dn:
+                todo.append(by_dn[ml])
+            else:
+                members.add(ml)
+    cand = sorted(u["dn"] for u in users if u.get("enabled") and not u.get("is_gmsa")
+                  and (u.get("admin_count") == 1 or u["dn"].lower() in members
+                       or u.get("primary_gid") in PWD_META_RIDS))
+    out: dict[str, dict] = {}
+    for udn in cand[:MAX_PWD_META]:
+        e = base_entry(conn, udn, ["msDS-ReplAttributeMetaData"], strict=True)
+        times = _meta_times(as_strs(e.get("msDS-ReplAttributeMetaData")) if e else [])
+        out[udn.lower()] = {"pwdlastset": times.get("pwdlastset"), "unicodepwd": times.get("unicodepwd")}
     return out
 
 

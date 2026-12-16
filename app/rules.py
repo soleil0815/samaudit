@@ -1306,15 +1306,15 @@ def _ldap_signing(ctx: Ctx):
       desc={"de": "NTLMv1-Antworten lassen sich in Minuten knacken und auf den NT-Hash zurückführen. "
                   "LmCompatibilityLevel sollte 5 sein („Nur NTLMv2-Antworten senden, LM & NTLM verweigern“). "
                   "Seit dem Windows-Update vom Oktober 2026 blockiert Windows NTLMv1-abgeleitete Anmeldungen für "
-                  "Single Sign-on standardmäßig (BlockNtlmSSO) – Geräte, die noch NTLMv1 brauchen (z. B. WLAN/VPN mit "
+                  "Single Sign-on standardmäßig (BlockNtlmv1SSO) – Geräte, die noch NTLMv1 brauchen (z. B. WLAN/VPN mit "
                   "PEAP-MSCHAPv2), fallen dann ohnehin aus; die DC-Einstellung sollte dem folgen.",
             "en": "NTLMv1 responses can be cracked within minutes. LmCompatibilityLevel should be 5. Since the October "
-                  "2026 update Windows blocks NTLMv1-derived SSO credentials by default (BlockNtlmSSO); the DC setting "
+                  "2026 update Windows blocks NTLMv1-derived SSO credentials by default (BlockNtlmv1SSO); the DC setting "
                   "should follow."},
       fix={"de": "„Netzwerksicherheit: LAN Manager-Authentifizierungsebene“ auf Stufe 5 setzen; vorher NTLMv1-Nutzung "
-                 "über Ereignis 4624 (Paketname NTLM V1) prüfen. BlockNtlmSSO=0 nur als befristete Ausnahme nutzen.",
+                 "über Ereignis 4624 (Paketname NTLM V1) prüfen. BlockNtlmv1SSO=0 nur als befristete Ausnahme nutzen.",
            "en": "Set LAN Manager authentication level to 5 after auditing NTLMv1 usage (event 4624). Use "
-                 "BlockNtlmSSO=0 only as a temporary exception."},
+                 "BlockNtlmv1SSO=0 only as a temporary exception."},
       columns=["value", "recommended"], platforms=("windows",))
 def _ntlmv1(ctx: Ctx):
     v = effective_dc_registry(ctx, r"Control\Lsa\LmCompatibilityLevel")

@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.8.0",
+    "date": "2026-12-16",
+    "items": [
+      {
+        "type": "security",
+        "de": "Zwei neue Prüfungen (jetzt 120): Gruppenrichtlinien, die die neuen NTLM-Schutzfunktionen abschalten – ClientAllowUnsignedNtlm=1 oder ServerRequireNtlmSign=0 (NTLM-Signierung, KB5135557) und BlockNtlmv1SSO=0 (ANM-49) – und privilegierte Konten, deren Kennwortalter ohne echte Kennwortänderung zurückgesetzt wurde („Fake Password Change“, PRV-42). SAMAUDIT wertet dafür jetzt auch die Registrierungselemente der Gruppenrichtlinien-Einstellungen (GPP, Registry.xml) aus.",
+        "en": "Two new checks (now 120): Group Policies that switch off the new NTLM protections – ClientAllowUnsignedNtlm=1 or ServerRequireNtlmSign=0 (NTLM signing, KB5135557) and BlockNtlmv1SSO=0 (ANM-49) – and privileged accounts whose password age was reset without a real password change ('fake password change', PRV-42). For this SAMAUDIT now also reads the registry items of Group Policy Preferences (GPP, Registry.xml)."
+      },
+      {
+        "type": "notice",
+        "de": "Dezember 2026: Microsoft hat eine kritische Lücke in Windows Kerberos geschlossen, über die Domänencontroller ohne Anmeldung aus dem Netz angreifbar waren (CVE-2026-132566), dazu eine öffentlich bekannte Lücke in Entra Connect Sync (CVE-2026-20961). Alle DCs und den Entra-Connect-Server zeitnah patchen – den Patchstand kann SAMAUDIT nicht prüfen. Wer wegen des bekannten Problems mit KB5135557 ClientAllowUnsignedNtlm=1 per Gruppenrichtlinie verteilt hat: ANM-49 zeigt, wo – die Ausnahme so eng wie möglich halten.",
+        "en": "December 2026: Microsoft fixed a critical flaw in Windows Kerberos that let unauthenticated network attackers target domain controllers (CVE-2026-132566), plus a publicly disclosed flaw in Entra Connect Sync (CVE-2026-20961). Patch all DCs and the Entra Connect server promptly – SAMAUDIT cannot check patch levels. If you rolled out ClientAllowUnsignedNtlm=1 via Group Policy because of the known issue with KB5135557: ANM-49 shows where – keep the exception as narrow as possible."
+      },
+      {
+        "type": "fix",
+        "de": "ANM-17 (NTLMv1/LM) nennt den Registrierungswert jetzt richtig: BlockNtlmv1SSO.",
+        "en": "ANM-17 (NTLMv1/LM) now names the registry value correctly: BlockNtlmv1SSO."
+      }
+    ]
+  },
+  {
     "version": "2.7.3-s2",
     "date": "2026-12-09",
     "items": [

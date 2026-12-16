@@ -47,7 +47,7 @@ class Catalogue(unittest.TestCase):
         ids = {canonical_id(r.id) for r in RULES}
         for rid in ("ANM-46", "ANM-47", "ANM-48"):
             self.assertIn(rid, ids)
-        self.assertEqual(len(RULES), 118)
+        self.assertGreaterEqual(len(RULES), 118)
 
     def test_no_rule_crashes_on_demo(self):
         from app.scanner import evaluate

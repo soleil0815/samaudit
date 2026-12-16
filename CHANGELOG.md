@@ -4,6 +4,14 @@
 
 Program versions. Monthly security updates on patch day, the second Tuesday (same program, new package versions only) are listed in [CHANGELOG-SECURITY.md](CHANGELOG-SECURITY.md) (German).
 
+## 2.8.0 – new checks 12/2026
+
+- **ANM-49 Group Policy switches off new NTLM protections:** linked GPOs that set `ClientAllowUnsignedNtlm=1` or `ServerRequireNtlmSign=0` (NTLM signing, KB5135557 – reopens NTLM relay, medium) or `BlockNtlmv1SSO=0` (NTLMv1 single sign-on allowed again, low). Read from administrative templates, security templates and Group Policy Preferences; items limited by item-level targeting are marked as such. Windows only.
+- **PRV-42 fake password change:** enabled privileged accounts whose `pwdLastSet` was reset more than a day after the password itself last changed ("user must change password" ticked and unticked) – old passwords stay valid while looking new. Only the timestamps of the replication metadata are read, never a password or hash; if the metadata is not visible (e.g. Samba) the check is "not checkable" – also when it is missing for some privileged accounts and the others show nothing.
+- **GPP registry items:** SYSVOL now also reads `Registry.xml` (HKLM DWORD values; computer part, and user part for items running as SYSTEM; disabled and "Delete" items ignored). A file that cannot be evaluated completely makes only these values "not checkable" for that GPO, not its other settings; files with a DTD are refused. So far only ANM-49 uses these values.
+- ANM-17 (NTLMv1/LM) names the registry value correctly: `BlockNtlmv1SSO`.
+- News: December 2026 patch day (Kerberos CVE-2026-132566, Entra Connect Sync CVE-2026-20961).
+
 ## 2.7.3 – code audit 12/2026
 
 - **Packages:** Debian snapshot raised to 4 December (same Debian 13): OpenSSL 3.5.10 fixes two HIGH vulnerabilities (CVE-2026-107494, CVE-2026-124709), zstd another one (CVE-2026-124851).
