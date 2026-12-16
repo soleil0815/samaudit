@@ -4,6 +4,14 @@
 
 Programmversionen. Die monatlichen Sicherheitsupdates am Patchday, dem zweiten Dienstag (gleiches Programm, nur neue Paketstände) stehen in [CHANGELOG-SECURITY.md](CHANGELOG-SECURITY.md).
 
+## 2.8.0 – neue Prüfungen 12/2026
+
+- **ANM-49 Gruppenrichtlinie schaltet neue NTLM-Schutzfunktionen ab:** verknüpfte GPOs, die `ClientAllowUnsignedNtlm=1` oder `ServerRequireNtlmSign=0` setzen (NTLM-Signierung, KB5135557 – öffnet NTLM-Relay wieder, mittel) oder `BlockNtlmv1SSO=0` (NTLMv1-Single-Sign-on wieder erlaubt, niedrig). Gelesen aus administrativen Vorlagen, Sicherheitsvorlagen und Gruppenrichtlinien-Einstellungen; Elemente mit Zielgruppenadressierung werden als solche gekennzeichnet. Nur Windows.
+- **PRV-42 Fake Password Change:** aktive privilegierte Konten, deren `pwdLastSet` mehr als einen Tag nach der letzten echten Kennwortänderung zurückgesetzt wurde („Benutzer muss Kennwort ändern“ an- und wieder abgehakt) – alte Kennwörter bleiben gültig und sehen neu aus. Gelesen werden nur die Zeitpunkte aus den Replikations-Metadaten, nie ein Kennwort oder Hash; sind die Metadaten nicht sichtbar (z. B. Samba), ist die Prüfung „nicht prüfbar“.
+- **GPP-Registrierungselemente:** SYSVOL liest jetzt auch `Registry.xml` des Computerteils (nur HKLM; deaktivierte und „Löschen“-Elemente zählen nicht). Eine nicht lesbare Datei macht die GPO „nicht prüfbar“ statt „nicht gesetzt“; Dateien mit DTD werden abgelehnt. Bisher nutzt nur ANM-49 diese Werte.
+- ANM-17 (NTLMv1/LM) nennt den Registrierungswert jetzt richtig: `BlockNtlmv1SSO`.
+- Neuigkeiten: Patchday Dezember 2026 (Kerberos CVE-2026-132566, Entra Connect Sync CVE-2026-20961).
+
 ## 2.7.3 – Code-Audit 12/2026
 
 - **Pakete:** Debian-Stand auf den 4.12. angehoben (gleiches Debian 13): OpenSSL 3.5.10 behebt zwei Lücken der Stufe HIGH (CVE-2026-107494, CVE-2026-124709), zstd eine weitere (CVE-2026-124851).

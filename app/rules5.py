@@ -240,3 +240,7 @@ def _dns_mismatch(ctx: Ctx):
     if not items:
         return None
     return Hit(items, severity="critical", points=25) if critical else Hit(items)
+
+
+# Rule catalogue part 6 (since v2.8)
+from . import rules6  # noqa: E402,F401

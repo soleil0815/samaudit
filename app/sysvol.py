@@ -3,7 +3,7 @@
 """SYSVOL analysis over SMB with the signed-in user's credentials:
 - Group Policy Preferences with stored passwords (cpassword, autologon)
 - security templates (GptTmpl.inf), administrative templates (Registry.pol),
-  advanced audit policy (audit.csv)
+  computer registry items of Group Policy Preferences (Registry.xml), advanced audit policy (audit.csv)
 - logon scripts (NETLOGON, GPO scripts) with possible plain-text passwords"""
 from __future__ import annotations
 
@@ -141,6 +141,82 @@ def parse_registry_pol(b: bytes) -> dict:
     return out
 
 
+MAX_GPP_REG_ITEMS = 5000
+_XML_DTD = re.compile(r"<!(?:DOCTYPE|ENTITY)", re.IGNORECASE)
+
+
+def parse_gpp_registry(data: bytes) -> list[dict] | None:
+    """GPP Registry.xml (computer part) → [{"key": 'path\\name' (lower case, without hive), "value", "action",
+    "disabled", "filtered"}] for HKEY_LOCAL_MACHINE only. None if the file cannot be parsed (the caller then
+    treats the GPO as unreadable instead of "not configured"). Files with a DTD are refused (no entity expansion)."""
+    import xml.etree.ElementTree as ET
+    text = _decode(data)
+    if _XML_DTD.search(text) or "\x00" in text:
+        return None
+    text = re.sub(r"^\s*<\?xml[^>]{0,200}\?>", "", text)   # the encoding declaration no longer applies to the str
+
+    def refuse(*_a):
+        raise ValueError("DTD in Registry.xml")
+
+    try:
+        # No DTD is accepted (checked above and refused by the parser hooks), so no entity can be declared or
+        # expanded; ElementTree never loads external resources.
+        parser = ET.XMLParser()  # noqa: S314
+        for hook in ("StartDoctypeDeclHandler", "EntityDeclHandler", "ExternalEntityRefHandler"):
+            try:
+                setattr(parser.parser, hook, refuse)
+            except AttributeError:      # pragma: no cover – other parser implementations
+                pass
+        parser.feed(text)
+        root = parser.close()
+    except (ET.ParseError, ValueError):
+        return None
+    out: list[dict] = []
+
+    def tag(el) -> str:
+        return str(el.tag).rsplit("}", 1)[-1]
+
+    def has_filters(el) -> bool:
+        f = next((c for c in el if tag(c) == "Filters"), None)
+        return f is not None and len(f) > 0
+
+    def walk(el, disabled: bool, filtered: bool, depth: int) -> None:
+        if depth > 32:
+            return
+        for ch in el:
+            if len(out) >= MAX_GPP_REG_ITEMS:
+                return
+            t = tag(ch)
+            dis = disabled or (ch.get("disabled") or "").strip() == "1"
+            flt = filtered or has_filters(ch)
+            if t == "Registry":
+                props = next((c for c in ch if tag(c) == "Properties"), None)
+                if props is None:
+                    continue
+                if (props.get("hive") or "").strip().upper() not in ("HKEY_LOCAL_MACHINE", "HKLM"):
+                    continue
+                name = (props.get("name") or "").strip()
+                if not name:                            # "(Default)" value of a key – not used by any check
+                    continue
+                raw = (props.get("value") or "").strip()
+                typ = (props.get("type") or "").strip().upper()
+                val: object = raw
+                if typ in ("REG_DWORD", "REG_QWORD"):
+                    try:
+                        val = int(raw, 16)              # GPP stores DWORD/QWORD as hex digits ("00000001")
+                    except ValueError:
+                        val = None
+                key = (props.get("key") or "").strip().strip("\\")
+                out.append({"key": f"{key}\\{name}".lower(), "value": val,
+                            "action": (props.get("action") or "U").strip().upper()[:1] or "U",
+                            "disabled": dis, "filtered": flt})
+            elif t == "Collection":
+                walk(ch, dis, flt, depth + 1)
+
+    walk(root, False, False, 0)
+    return out
+
+
 def parse_audit_csv(text: str) -> dict:
     """audit.csv → {subcategory GUID (lower case) or name: Setting Value}."""
     import csv
@@ -237,7 +313,8 @@ def _register(server: str, username: str, password: str, kerberos: dict | None, 
 def scan(server: str, fqdn: str, username: str, password: str, gpos: list[dict], gpo_links: dict,
          kerberos: dict | None = None) -> dict:
     """kerberos: {"ccache": "MEMORY:…", "host": "dc01.firma.local"} – the ticket of the scan for SMB, or None."""
-    result: dict[str, Any] = {"status": "ok", "error": None, "gpp_passwords": [], "secedit": {}, "regpol": {}, "audit": {},
+    result: dict[str, Any] = {"status": "ok", "error": None, "gpp_passwords": [], "secedit": {}, "regpol": {},
+              "gppreg": {}, "audit": {},
               "script_secrets": [], "files_scanned": 0, "unreadable_gpos": [], "limits": []}
     if not settings.smb_checks:
         result["status"] = "disabled"
@@ -330,6 +407,13 @@ def scan(server: str, fqdn: str, username: str, password: str, gpos: list[dict],
                         if _AUTOLOGON.search(data):
                             result["gpp_passwords"].append({"gpo": gname, "guid": guid, "file": short,
                                                             "accounts": "Autologon (DefaultPassword)"})
+                        if scope == "Machine" and f.lower() == "registry.xml":
+                            items = parse_gpp_registry(data)
+                            if items is None:          # unparsable: "not checkable" rather than "not configured"
+                                log.warning("SYSVOL: %s not parsable", short)
+                                read_errors.add(guid)
+                            else:
+                                result["gppreg"].setdefault(guid, []).extend(items)
             # 2) Administrative templates
             pol = read(rf"{base}\{scope}\Registry.pol")
             if pol:

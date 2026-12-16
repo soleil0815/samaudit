@@ -114,6 +114,7 @@ ITEM_KEYS: dict[str, str] = {
     "pwd_last_set": "safe", "os": "safe", "days": "safe", "sd": "safe", "privilege": "safe",
     "last_logon": "safe", "kind": "safe", "direction": "safe", "changed": "safe", "since": "safe",
     "created": "safe", "flags": "safe", "attribute": "safe", "setting": "safe", "state": "safe",
+    "source": "safe", "pwd_changed": "safe",
 }
 
 # Well-known names and the words the package itself uses – never treated as private names

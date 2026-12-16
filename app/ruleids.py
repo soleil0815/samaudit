@@ -128,4 +128,7 @@ LEGACY_IDS = {
     "A-CredentialGuard": "ANM-46",
     "A-SambaEOL": "ANM-47",
     "A-DnsHostnameMismatch": "ANM-48",
+    # since v2.8
+    "P-FakePwdChange": "PRV-42",
+    "A-NtlmHardeningOptOut": "ANM-49",
 }

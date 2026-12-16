@@ -329,7 +329,7 @@ class LogicRules(unittest.TestCase):
         after = {x["rule_id"] for x in f if x["state"] != "na"}
         lost = before - after
         # only checks over all linked GPOs (scope "all") may become "not checkable"
-        self.assertLessEqual(len(lost), 10, lost)     # before: these plus 21 checks of the DC path
+        self.assertLessEqual(len(lost), 11, lost)     # before: these plus 21 checks of the DC path (11 since ANM-49)
         m["meta"]["failed_sections"] = ["dc_ou"]
         f, _ = scanner.evaluate(m)
         self.assertGreater(len(before - {x["rule_id"] for x in f if x["state"] != "na"}), len(lost))

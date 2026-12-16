@@ -240,6 +240,11 @@ def build() -> dict:
     rodc["never_reveal"] = []
     rodc["revealed"] = [adm[1]["dn"]]
     adm[4]["key_cred"] = True
+    # replication metadata of privileged accounts (P-FakePwdChange): adm.fischer's password age was reset without
+    # a new password
+    for a in [users[0], *adm, adm_old, svc_backup]:
+        a["pwd_meta"] = {"pwdlastset": a["pwd_last_set"], "unicodepwd": a["pwd_last_set"]}
+    adm[3]["pwd_meta"]["unicodepwd"] = ago(940)
     adm[2]["alt_sec_ids"] = ["X509:<I>DC=local,DC=firma,CN=FIRMA-CA<S>CN=adm.weber,OU=Admins,OU=IT,DC=firma,DC=local"]
     groups.append({"dn": gdn("Read-only Domain Controllers"), "sam": "Read-only Domain Controllers",
                    "sid": f"{DOM_SID}-521", "rid": 521, "members": [], "created": ago(2350)})
@@ -406,6 +411,9 @@ def build() -> dict:
                 "software\\policies\\microsoft\\windows\\windowsupdate\\wuserver": "http://wsus.firma.local:8530",
                 "software\\policies\\microsoft\\windows\\powershell\\scriptblocklogging\\enablescriptblocklogging": 1,
             }}},
+            "gppreg": {"{0B7E3A55-3C1D-4E8B-A0D2-6F4C2B1E9D80}": [
+                {"key": "system\\currentcontrolset\\control\\lsa\\msv1_0\\clientallowunsignedntlm", "value": 1,
+                 "action": "U", "disabled": False, "filtered": True}]},
             "audit": {},
             "script_secrets": [{"file": "NETLOGON\\laufwerke_vertrieb.bat", "line": 7, "kind": "net use /user"},
                                {"file": "NETLOGON\\Inventar\\sammeln.ps1", "line": 23, "kind": "ConvertTo-SecureString"}],

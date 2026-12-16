@@ -47,6 +47,7 @@ SECTION_RULES = {
     "userpassword": ("S-UserPassword",),
     "laps_schema": ("S-LAPS",),
     "root_groups": ("P-SchemaEnterpriseAdmins",),
+    "pwd_meta": ("P-FakePwdChange",),
 }
 
 
