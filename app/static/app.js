@@ -57,6 +57,20 @@
     });
   });
 
+  // Record of processing activities: plain text only in the fields (nothing is sent or stored), print button
+  document.querySelectorAll("[data-plain]").forEach(function (f) {
+    f.addEventListener("paste", function (ev) {
+      ev.preventDefault();
+      document.execCommand("insertText", false, (ev.clipboardData || window.clipboardData).getData("text"));
+    });
+    f.addEventListener("drop", function (ev) { ev.preventDefault(); });
+    // an emptied field keeps a <br> in some browsers – then it would not print as a blank line
+    f.addEventListener("input", function () { if (!f.textContent.trim() && f.children.length < 2) f.textContent = ""; });
+  });
+  document.addEventListener("click", function (ev) {
+    if (ev.target.closest("[data-print]")) window.print();
+  });
+
   // Filter tables
   document.addEventListener("input", function (ev) {
     var inp = ev.target.closest("[data-filter]");

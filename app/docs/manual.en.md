@@ -256,7 +256,13 @@ The database from before the restore is kept as `samaudit-ersetzt-<time>.db`. **
 
 ### Privacy
 
-SAMAUDIT sends no data to third parties, loads nothing from the internet (the optional update check only asks for a version number) and deletes reports and the activity log automatically. For your documentation (record of processing activities, coordination with the data protection officer and works council) see `DATENSCHUTZ.md` (German).
+SAMAUDIT sends no data to third parties, loads nothing from the internet (the optional update check only asks for a version number) and deletes reports and the activity log automatically. **Record of processing activities (Art. 30 GDPR):** open **Privacy** at the bottom left and there **Form for the record of processing** (signed in only).
+
+1. Fill in the outlined fields, e.g. controller, data protection officer and legal basis. SAMAUDIT enters the other text from the settings of this installation.
+2. Look at lines marked "Please check": there, for example, a protection or the automatic deletion is switched off.
+3. Choose **Print or save as PDF**. What you type stays in the browser window and is not saved.
+
+`ORG_NAME` and `PRIVACY_CONTACT` are prefilled in the form. More material for the data protection officer and works council is in `DATENSCHUTZ.md` (German).
 
 ### Troubleshooting
 

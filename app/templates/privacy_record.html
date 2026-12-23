@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+{% block title %}{{ t('record_title', lang) }} – {{ APP_NAME }}{% endblock %}
+{# typed in the browser only: no <form>, no name – nothing is sent or stored (app.js: plain text, print button) #}
+{% macro blank(id, label, value='', big=False) -%}
+<div class="rec-row fill"><dt id="rec-{{ id }}">{{ label }}</dt><dd><div class="rec-in{{ ' big' if big }}" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="rec-{{ id }}" spellcheck="false" data-plain>{{ value }}</div></dd></div>
+{%- endmacro %}
+{% macro facts(rows) -%}
+{% for f in rows %}<div class="rec-row{{ ' att' if f.attention }}"><dt>{{ f.label }}</dt><dd>{{ f.text }}{% if f.attention %} <b class="rec-att">{{ t('record_attention', lang) }}</b>{% endif %}</dd></div>
+{% endfor %}
+{%- endmacro %}
+{% block content %}
+<div class="rec">
+<div class="page-head"><div><h1>{{ t('record_title', lang) }}</h1>
+<p>{{ t('record_sub', lang) }}</p></div>
+<button class="btn btn-primary no-print" type="button" data-print>{{ t('record_print', lang) }}</button></div>
+<p class="rec-hint no-print">{{ t('record_hint', lang) }}</p>
+
+<section class="panel panel-pad rec-sheet">
+  <h2>{{ '1. Verantwortlicher' if lang == 'de' else '1. Controller' }}</h2>
+  <dl>
+    {{ blank('controller', 'Name und Anschrift' if lang == 'de' else 'Name and address', settings.org_name, True) }}
+    {{ blank('contact', 'Kontakt (Telefon, E-Mail)' if lang == 'de' else 'Contact (phone, e-mail)', settings.privacy_contact) }}
+    {{ blank('rep', 'Gesetzliche Vertretung' if lang == 'de' else 'Legal representative') }}
+    {{ blank('dpo', 'Datenschutzbeauftragte/r' if lang == 'de' else 'Data protection officer') }}
+  </dl>
+
+  <h2>{{ '2. Verarbeitung' if lang == 'de' else '2. Processing' }}</h2>
+  <dl>
+    <div class="rec-row"><dt>{{ 'Bezeichnung' if lang == 'de' else 'Name' }}</dt><dd>{{ 'Sicherheitsprüfung des Active Directory mit SAMAUDIT' if lang == 'de' else 'Security audit of Active Directory with SAMAUDIT' }}{% if settings.domain_fqdn %} ({{ 'Domäne' if lang == 'de' else 'domain' }} {{ settings.domain_fqdn }}){% endif %}</dd></div>
+    <div class="rec-row"><dt>{{ 'Zweck' if lang == 'de' else 'Purpose' }}</dt><dd>{{ 'Schwachstellen im Verzeichnisdienst erkennen und beheben (IT-Sicherheit). Keine Leistungs- oder Verhaltenskontrolle.' if lang == 'de' else 'Find and fix weaknesses in the directory service (IT security). No monitoring of performance or behaviour.' }}</dd></div>
+    {{ blank('purpose', 'Weitere Zwecke' if lang == 'de' else 'Further purposes') }}
+    <div class="rec-row"><dt>{{ 'Rechtsgrundlage' if lang == 'de' else 'Legal basis' }}</dt><dd>
+      {% for l in rec.legal %}<label class="rec-check"><input type="checkbox" autocomplete="off"><span>{{ l }}</span></label>{% endfor %}
+    </dd></div>
+    {{ blank('legal', 'Andere Rechtsgrundlage' if lang == 'de' else 'Other legal basis') }}
+    {{ blank('owner', 'Zuständige Abteilung, Ansprechperson' if lang == 'de' else 'Department in charge, contact person') }}
+    {{ blank('start', 'Eingesetzt seit' if lang == 'de' else 'In use since') }}
+  </dl>
+
+  <h2>{{ '3. Betroffene und Daten' if lang == 'de' else '3. Data subjects and data' }}</h2>
+  <dl>{{ facts(rec.data) }}</dl>
+
+  <h2>{{ '4. Empfänger' if lang == 'de' else '4. Recipients' }}</h2>
+  <dl>{{ facts(rec.recipients) }}
+    {{ blank('processor', 'Dienstleister, der den Server betreibt' if lang == 'de' else 'Service provider running the server') }}
+  </dl>
+
+  <h2>{{ '5. Löschfristen' if lang == 'de' else '5. Retention' }}</h2>
+  <dl>{{ facts(rec.retention) }}
+    {{ blank('retention', 'PDF-Exporte und eigene Sicherungen' if lang == 'de' else 'PDF exports and own backups') }}
+  </dl>
+
+  <h2>{{ '6. Technische und organisatorische Maßnahmen' if lang == 'de' else '6. Technical and organisational measures' }}</h2>
+  <dl>{{ facts(rec.measures) }}
+    {{ blank('measures', 'Weitere eigene Maßnahmen' if lang == 'de' else 'Further measures of your own', '', True) }}
+  </dl>
+
+  <h2>{{ '7. Vor dem Einsatz geklärt' if lang == 'de' else '7. Settled before use' }}</h2>
+  <div class="rec-list">{% for c in rec.checklist %}<label class="rec-check"><input type="checkbox" autocomplete="off"><span>{{ c }}</span></label>{% endfor %}</div>
+
+  <div class="rec-sign">
+    <div>{{ 'Ort, Datum' if lang == 'de' else 'Place, date' }}</div>
+    <div>{{ 'Unterschrift Verantwortlicher' if lang == 'de' else 'Signature of the controller' }}</div>
+  </div>
+  <p class="rec-foot">{{ t('record_foot', lang) }} {{ APP_NAME }} v{{ IMAGE_VERSION }}, {{ today|d_only(lang) }}.</p>
+</section>
+</div>
+{% endblock %}
+{% block coffee %}{% endblock %}

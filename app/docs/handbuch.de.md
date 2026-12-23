@@ -256,7 +256,13 @@ Die Datenbank vor dem Zurückspielen bleibt als `samaudit-ersetzt-<Zeit>.db` erh
 
 ### Datenschutz
 
-SAMAUDIT überträgt keine Daten an Dritte, lädt nichts aus dem Internet (die einschaltbare Update-Prüfung fragt nur eine Versionsnummer ab) und löscht Berichte und Protokoll automatisch. Für Ihre Dokumentation (Verzeichnis von Verarbeitungstätigkeiten, Abstimmung mit Datenschutzbeauftragten und Betriebsrat) siehe `DATENSCHUTZ.md`.
+SAMAUDIT überträgt keine Daten an Dritte, lädt nichts aus dem Internet (die einschaltbare Update-Prüfung fragt nur eine Versionsnummer ab) und löscht Berichte und Protokoll automatisch. **Verarbeitungsverzeichnis (Art. 30 DSGVO):** Links unten **Datenschutz** und dort **Formular fürs Verarbeitungsverzeichnis** öffnen (nur angemeldet).
+
+1. Die umrandeten Felder ausfüllen, z. B. Verantwortlicher, Datenschutzbeauftragte/r und Rechtsgrundlage. Den übrigen Text trägt SAMAUDIT aus den Einstellungen dieser Installation ein.
+2. Zeilen mit „Bitte prüfen“ ansehen: Dort ist z. B. eine Schutzfunktion oder die automatische Löschung ausgeschaltet.
+3. **Drucken oder als PDF speichern** wählen. Die Eingaben bleiben im Browserfenster und werden nicht gespeichert.
+
+`ORG_NAME` und `PRIVACY_CONTACT` sind im Formular vorbelegt. Weitere Unterlagen für Datenschutzbeauftragte und Betriebsrat stehen in `DATENSCHUTZ.md`.
 
 ### Fehlersuche
 
