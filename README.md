@@ -197,7 +197,7 @@ Only the request itself is sent – no domain, no names, no statistics; GitHub s
 
 SAMAUDIT sends no data to third parties, loads nothing from the internet (the optional update check only asks for a version number), sets only strictly necessary cookies and deletes reports and audit log entries automatically (`REPORT_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`). The **Privacy** page (`/privacy`, reachable without sign-in) informs auditors and employees; set the responsible contact in `PRIVACY_CONTACT`.
 
-Responsibility for GDPR-compliant use remains with the operator. [`DATENSCHUTZ.md`](DATENSCHUTZ.md) (German) contains a template for the record of processing activities, the technical and organisational measures and a checklist (data protection officer, works council, retention).
+Responsibility for GDPR-compliant use remains with the operator. For the record of processing activities (Art. 30 GDPR) the **Privacy** page offers a form to fill in and print; SAMAUDIT enters the types of data, retention periods and protective measures from its own settings. [`DATENSCHUTZ.md`](DATENSCHUTZ.md) (German) contains a template for the record of processing activities, the technical and organisational measures and a checklist (data protection officer, works council, retention).
 
 ## Who may sign in?
 

@@ -9,7 +9,8 @@
 {% block content %}
 {% set rd = settings.report_retention_days %}{% set ad = settings.audit_retention_days %}
 <div class="page-head"><div><h1>{{ t('nav_privacy', lang) }}</h1>
-<p>{{ 'Welche Daten SAMAUDIT verarbeitet, wozu und wie lange.' if lang == 'de' else 'Which data SAMAUDIT processes, why and for how long.' }}</p></div></div>
+<p>{{ 'Welche Daten SAMAUDIT verarbeitet, wozu und wie lange.' if lang == 'de' else 'Which data SAMAUDIT processes, why and for how long.' }}</p></div>
+{% if sess %}<a class="btn" href="/privacy/record">{{ t('record_open', lang) }}</a>{% endif %}</div>
 <section class="panel panel-pad privacy">
 {% if lang == 'de' %}
   <h3>Verantwortliche Stelle</h3>
@@ -18,7 +19,7 @@
   <p>Prüfung und Verbesserung der Sicherheit des Active Directory (IT-Sicherheit, Art. 32 DSGVO).</p>
   <h3>Welche Daten werden verarbeitet?</h3>
   <ul>
-    <li><b>Aus dem Active Directory:</b> Kontonamen, Gruppenmitgliedschaften, Zeitpunkt der letzten Anmeldung und Passwortänderung, Konto-Einstellungen, Computernamen und Betriebssysteme. Passwörter oder Passwort-Hashes werden <b>nicht</b> ausgelesen.</li>
+    <li><b>Aus dem Active Directory:</b> Konto- und Anzeigenamen, Ablageort im Verzeichnis (Organisationseinheit), Gruppenmitgliedschaften und Berechtigungen, Zeitpunkt der letzten Anmeldung und Passwortänderung, Konto-Einstellungen, Computernamen und Betriebssysteme. Passwörter oder Passwort-Hashes werden <b>nicht</b> ausgelesen.</li>
     <li><b>Zur Nutzung von SAMAUDIT:</b> Benutzername der Prüfer, Zeitpunkt und IP-Adresse von Anmeldungen und Aktionen (Protokoll).</li>
     <li><b>Passwort der Prüfer:</b> nur verschlüsselt im Arbeitsspeicher während der Sitzung, nie auf Datenträger.</li>
   </ul>
@@ -30,7 +31,7 @@
     <li>Automatische Sicherungen vor Versionswechseln (enthalten Berichte und Protokoll): spätestens nach der kürzeren der beiden Fristen gelöscht.</li>
   </ul>
   <h3>Empfänger und Übermittlung</h3>
-  <p>Keine. Alle Daten bleiben auf diesem Server. SAMAUDIT lädt keine Inhalte aus dem Internet nach, nutzt keine Analyse- oder Tracking-Dienste und darf ausgehend nur die eigenen Domänencontroller erreichen. Keine Übermittlung in Drittländer.</p>
+  <p>Keine. Alle Daten bleiben auf diesem Server. SAMAUDIT lädt keine Inhalte aus dem Internet nach, nutzt keine Analyse- oder Tracking-Dienste und {% if settings.egress_guard %}darf ausgehend nur die eigenen Domänencontroller erreichen{% else %}verbindet sich nur mit den eigenen Domänencontrollern{% endif %}. Keine Übermittlung in Drittländer.</p>
   {% if settings.update_check %}<p>Ausnahme Update-Prüfung (vom Betreiber eingeschaltet): Einmal am Tag fragt der Server bei GitHub (USA) nach der neuesten Versionsnummer von SAMAUDIT. Dabei wird nichts außer der Anfrage selbst übertragen; GitHub sieht die IP-Adresse des Servers bzw. seines Internetanschlusses, aber keine Daten aus dem Active Directory oder über Personen.</p>{% endif %}
   <h3>Cookies und Browser-Speicher</h3>
   <p>Nur technisch notwendige Cookies: Sitzung, Schutz vor Formular-Missbrauch (CSRF), gewählte Sprache, die zuletzt gesehene Version der Neuigkeiten, ein ausgeblendeter Update-Hinweis (nur Versionsnummern) und nach einer fehlgeschlagenen Anmeldung für 5 Minuten der eingegebene Benutzername (nur für die Anmeldeseite, nie das Passwort). Die gewählte Darstellung (hell/dunkel) wird nur im eigenen Browser gespeichert. Es gibt keine Werbe- oder Statistik-Cookies, daher ist kein Einwilligungsbanner nötig.</p>
@@ -45,7 +46,7 @@
   <p>Assessing and improving the security of Active Directory (IT security, Art. 32 GDPR).</p>
   <h3>Data processed</h3>
   <ul>
-    <li><b>From Active Directory:</b> account names, group memberships, last logon and password change times, account settings, computer names and operating systems. Passwords or password hashes are <b>not</b> read.</li>
+    <li><b>From Active Directory:</b> account and display names, location in the directory (organisational unit), group memberships and permissions, last logon and password change times, account settings, computer names and operating systems. Passwords or password hashes are <b>not</b> read.</li>
     <li><b>Use of SAMAUDIT:</b> auditor user names, time and IP address of sign-ins and actions (activity log).</li>
     <li><b>Auditor password:</b> encrypted in memory during the session only, never written to disk.</li>
   </ul>
@@ -57,7 +58,7 @@
     <li>Automatic backups before version changes (contain reports and the activity log): deleted after the shorter of the two periods at the latest.</li>
   </ul>
   <h3>Recipients and transfers</h3>
-  <p>None. All data stays on this server. SAMAUDIT loads nothing from the internet, uses no analytics or tracking and may only connect to the domain controllers. No transfers to third countries.</p>
+  <p>None. All data stays on this server. SAMAUDIT loads nothing from the internet, uses no analytics or tracking and {% if settings.egress_guard %}may only connect{% else %}only connects{% endif %} to the domain controllers. No transfers to third countries.</p>
   {% if settings.update_check %}<p>Exception update check (switched on by the operator): once a day the server asks GitHub (USA) for the latest SAMAUDIT version number. Nothing is transferred apart from the request itself; GitHub sees the IP address of the server or its internet connection, but no data from Active Directory or about people.</p>{% endif %}
   <h3>Cookies and browser storage</h3>
   <p>Only technically necessary cookies: session, CSRF protection, language, the last version of “What’s new” you saw, a dismissed update hint (version numbers only) and, after a failed sign-in, the user name you typed for 5 minutes (sign-in page only, never the password). The chosen theme is stored in your browser only. No advertising or statistics cookies, so no consent banner is required.</p>

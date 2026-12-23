@@ -4,6 +4,14 @@
 
 Program versions. Monthly security updates on patch day, the second Tuesday (same program, new package versions only) are listed in [CHANGELOG-SECURITY.md](CHANGELOG-SECURITY.md) (German).
 
+## 2.9.0 – form for the record of processing activities
+
+- **Privacy → Form for the record of processing** (`/privacy/record`, signed in only): entry under Art. 30 GDPR in German or English, to fill in on screen or by hand, to print or save as PDF.
+  - Types of data, recipients, retention periods and protective measures come from the settings of this installation. Protections that are switched off (e.g. `EGRESS_GUARD=false`, `REPORT_RETENTION_DAYS=0`) are stated as such and marked "Please check".
+  - Controller and contact are prefilled from `ORG_NAME` and `PRIVACY_CONTACT`. No legal basis is preselected, on purpose.
+  - What you type stays in the browser: it is neither sent nor saved.
+- Privacy page and `DATENSCHUTZ.md` more precise: display name and location in the directory are read for all accounts, and reports also name the members of privileged groups. The data that is read has not changed.
+
 ## 2.8.0 – new checks 12/2026
 
 - **ANM-49 Group Policy switches off new NTLM protections:** linked GPOs that set `ClientAllowUnsignedNtlm=1` or `ServerRequireNtlmSign=0` (NTLM signing, KB5135557 – reopens NTLM relay, medium) or `BlockNtlmv1SSO=0` (NTLMv1 single sign-on allowed again, low). Read from administrative templates, security templates and Group Policy Preferences; items limited by item-level targeting are marked as such. Windows only.

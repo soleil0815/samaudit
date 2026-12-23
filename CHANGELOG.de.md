@@ -4,6 +4,14 @@
 
 Programmversionen. Die monatlichen Sicherheitsupdates am Patchday, dem zweiten Dienstag (gleiches Programm, nur neue Paketstände) stehen in [CHANGELOG-SECURITY.md](CHANGELOG-SECURITY.md).
 
+## 2.9.0 – Formular fürs Verarbeitungsverzeichnis
+
+- **Datenschutz → Formular fürs Verarbeitungsverzeichnis** (`/privacy/record`, nur angemeldet): Eintrag nach Art. 30 DSGVO auf Deutsch oder Englisch, zum Ausfüllen am Bildschirm oder von Hand, zum Drucken oder Speichern als PDF.
+  - Datenarten, Empfänger, Löschfristen und Schutzmaßnahmen stammen aus den Einstellungen dieser Installation. Abgeschaltete Schutzfunktionen (z. B. `EGRESS_GUARD=false`, `REPORT_RETENTION_DAYS=0`) stehen so darin und sind mit „Bitte prüfen“ markiert.
+  - Verantwortlicher und Kontakt sind aus `ORG_NAME` und `PRIVACY_CONTACT` vorbelegt. Eine Rechtsgrundlage ist bewusst nicht vorausgewählt.
+  - Eingaben bleiben im Browser: Sie werden weder übertragen noch gespeichert.
+- Datenschutzseite und `DATENSCHUTZ.md` genauer: Anzeigename und Ablageort im Verzeichnis werden bei allen Konten gelesen, und Berichte nennen auch die Mitglieder privilegierter Gruppen. Am Umfang der gelesenen Daten ändert sich nichts.
+
 ## 2.8.0 – neue Prüfungen 12/2026
 
 - **ANM-49 Gruppenrichtlinie schaltet neue NTLM-Schutzfunktionen ab:** verknüpfte GPOs, die `ClientAllowUnsignedNtlm=1` oder `ServerRequireNtlmSign=0` setzen (NTLM-Signierung, KB5135557 – öffnet NTLM-Relay wieder, mittel) oder `BlockNtlmv1SSO=0` (NTLMv1-Single-Sign-on wieder erlaubt, niedrig). Gelesen aus administrativen Vorlagen, Sicherheitsvorlagen und Gruppenrichtlinien-Einstellungen; Elemente mit Zielgruppenadressierung werden als solche gekennzeichnet. Nur Windows.

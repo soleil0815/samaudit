@@ -539,6 +539,14 @@ async def privacy_page(request: Request):
     return render(request, "privacy.html", {})
 
 
+@require
+async def privacy_record_page(request: Request):
+    """Printable record of processing activities. Signed-in only: it names the DCs and the auditor group."""
+    from . import privacyrecord
+    return render(request, "privacy_record.html", {"rec": privacyrecord.build(lang_of(request)),
+                                                   "today": datetime.now(LOCAL_TZ).date()})
+
+
 def _mark_news_seen(resp: Response) -> Response:
     from . import news
     resp.set_cookie(news.COOKIE, IMAGE_VERSION, max_age=365 * 86400, samesite="lax", secure=settings.cookie_secure,
@@ -774,6 +782,7 @@ routes = [
     Route("/healthz", health),
     Route("/connection", connection_page),
     Route("/privacy", privacy_page),
+    Route("/privacy/record", privacy_record_page),
     Route("/help", help_page),
     Route("/news", news_page),
     Route("/news/seen", news_seen),

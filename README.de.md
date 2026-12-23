@@ -194,7 +194,7 @@ Wer SAMAUDIT wirklich nachsehen lassen möchte, setzt `UPDATE_CHECK=true` (Stand
 
 SAMAUDIT überträgt keine Daten an Dritte, lädt nichts aus dem Internet (die optionale Update-Prüfung fragt nur eine Versionsnummer ab), setzt nur technisch notwendige Cookies und löscht Berichte und Protokoll automatisch (`REPORT_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`). Die Seite **„Datenschutz“** (`/privacy`, auch ohne Anmeldung erreichbar) informiert Prüfer und Beschäftigte; die zuständige Stelle tragen Sie in `PRIVACY_CONTACT` ein.
 
-Die Verantwortung für den datenschutzkonformen Einsatz bleibt beim Betreiber. [`DATENSCHUTZ.md`](DATENSCHUTZ.md) enthält eine Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, die technischen und organisatorischen Maßnahmen sowie eine Checkliste (Datenschutzbeauftragte/r, Betriebsrat, Löschfristen).
+Die Verantwortung für den datenschutzkonformen Einsatz bleibt beim Betreiber. Für das Verarbeitungsverzeichnis (Art. 30 DSGVO) gibt es unter **Datenschutz** ein Formular zum Ausfüllen und Ausdrucken; Datenarten, Löschfristen und Schutzmaßnahmen trägt SAMAUDIT aus den eigenen Einstellungen ein. [`DATENSCHUTZ.md`](DATENSCHUTZ.md) enthält eine Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, die technischen und organisatorischen Maßnahmen sowie eine Checkliste (Datenschutzbeauftragte/r, Betriebsrat, Löschfristen).
 
 ## Wer darf sich anmelden?
 
